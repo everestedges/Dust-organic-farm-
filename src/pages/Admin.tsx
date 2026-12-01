@@ -175,6 +175,7 @@ export const Admin: React.FC = () => {
   const [tVideoPoster, setTVideoPoster] = useState("");
   const [tVideoDuration, setTVideoDuration] = useState("0:45");
   const [isUploadingReviewPoster, setIsUploadingReviewPoster] = useState(false);
+  const [isUploadingReviewVideo, setIsUploadingReviewVideo] = useState(false);
   const [tVerified, setTVerified] = useState(true);
   const [tFeatured, setTFeatured] = useState(true);
   const [tApproved, setTApproved] = useState(true);
@@ -218,6 +219,14 @@ export const Admin: React.FC = () => {
   const handleSaveReview = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tName.trim() || !tComment.trim()) return;
+    if (tMediaType === "video" && !tVideoUrl.trim()) {
+      alert("Please upload a video file from your device or paste a video link.");
+      return;
+    }
+    if (tMediaType === "image" && !tVideoPoster.trim()) {
+      alert("Please upload a photo from your device or paste an image link.");
+      return;
+    }
 
     const matchedProd = initialProducts.find((p) => p.slug === tProductSlug);
     const prodName = matchedProd ? matchedProd.name : "DUST Superfoods";
@@ -670,6 +679,41 @@ export const Admin: React.FC = () => {
       setTVideoPoster(uploadedUrl);
     }
     e.target.value = "";
+  };
+
+  const handleReviewVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      alert("Video file size is too large. Please select a video under 50 MB.");
+      e.target.value = "";
+      return;
+    }
+    setIsUploadingReviewVideo(true);
+    try {
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const res = await fetch(`${API_BASE}/upload-video`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ video: base64Data, filename: file.name }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.url) {
+        setTVideoUrl(data.url);
+      } else {
+        alert(`Video upload failed: ${data.error || "Unknown server error"}`);
+      }
+    } catch (err: any) {
+      alert(`Video upload error: ${err.message}`);
+    } finally {
+      setIsUploadingReviewVideo(false);
+      e.target.value = "";
+    }
   };
 
   // Category Modal Handlers
@@ -3906,28 +3950,39 @@ export const Admin: React.FC = () => {
                 <label className="block font-bold text-[#0E382E] uppercase mb-1">
                   Format / Media Type *
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setTMediaType("video")}
-                    className={`py-2.5 px-3 rounded-xl border text-center font-bold flex items-center justify-center gap-2 ${
+                    className={`py-2.5 px-2 rounded-xl border text-center font-bold flex items-center justify-center gap-1.5 text-[11px] ${
                       tMediaType === "video"
                         ? "bg-[#0E382E] text-white border-[#0E382E]"
                         : "bg-[#F6F5F0] text-[#0E382E] border-[#74B487]/40"
                     }`}
                   >
-                    <Video className="w-4 h-4 text-[#E67E22]" /> 🎥 Video Testimonial
+                    <Video className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 🎥 Video
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTMediaType("image")}
+                    className={`py-2.5 px-2 rounded-xl border text-center font-bold flex items-center justify-center gap-1.5 text-[11px] ${
+                      tMediaType === "image"
+                        ? "bg-[#0E382E] text-white border-[#0E382E]"
+                        : "bg-[#F6F5F0] text-[#0E382E] border-[#74B487]/40"
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 📷 Photo
                   </button>
                   <button
                     type="button"
                     onClick={() => setTMediaType("text")}
-                    className={`py-2.5 px-3 rounded-xl border text-center font-bold flex items-center justify-center gap-2 ${
+                    className={`py-2.5 px-2 rounded-xl border text-center font-bold flex items-center justify-center gap-1.5 text-[11px] ${
                       tMediaType === "text"
                         ? "bg-[#0E382E] text-white border-[#0E382E]"
                         : "bg-[#F6F5F0] text-[#0E382E] border-[#74B487]/40"
                     }`}
                   >
-                    <MessageSquare className="w-4 h-4 text-[#E67E22]" /> 📝 Written Review
+                    <MessageSquare className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 📝 Text
                   </button>
                 </div>
               </div>
@@ -4003,21 +4058,70 @@ export const Admin: React.FC = () => {
                 </div>
               </div>
 
-              {/* Video URL & Poster (if video) */}
+              {/* Video Upload & URL + Poster (if video) */}
               {tMediaType === "video" && (
                 <div className="space-y-3 p-4 bg-[#E8F1E9]/50 rounded-2xl border border-[#74B487]/40">
-                  <div>
-                    <label className="block font-bold text-[#0E382E] uppercase mb-1">
-                      Video URL (MP4, YouTube, or Reel link) *
+                  <div className="space-y-2">
+                    <label className="block font-bold text-[#0E382E] uppercase">
+                      Video File Upload or Link (MP4, MOV, WebM, YouTube, Reel) *
                     </label>
-                    <input
-                      type="url"
-                      required
-                      placeholder="https://.../video.mp4 or YouTube link"
-                      value={tVideoUrl}
-                      onChange={(e) => setTVideoUrl(e.target.value)}
-                      className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        className={`cursor-pointer inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                          isUploadingReviewVideo
+                            ? "bg-stone-300 text-stone-600 cursor-not-allowed"
+                            : "bg-[#0E382E] text-white hover:bg-[#164d40]"
+                        }`}
+                      >
+                        {isUploadingReviewVideo ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin text-[#E67E22]" />
+                            <span>Uploading Video...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Video className="w-4 h-4 text-[#E67E22]" />
+                            <span>Upload Video from Device</span>
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/webm,video/quicktime,video/*"
+                          disabled={isUploadingReviewVideo}
+                          onChange={handleReviewVideoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      <span className="text-[11px] text-stone-500 font-medium">or paste link below (Max 50 MB)</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        required
+                        placeholder="https://.../video.mp4, YouTube link, or /uploads/..."
+                        value={tVideoUrl}
+                        onChange={(e) => setTVideoUrl(e.target.value)}
+                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                      />
+                      {tVideoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setTVideoUrl("")}
+                          className="px-2.5 py-2 bg-stone-100 hover:bg-red-50 text-stone-600 hover:text-red-600 rounded-xl text-xs font-bold border border-stone-200 transition-colors flex items-center gap-1 shrink-0"
+                          title="Clear video"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>Clear</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {tVideoUrl && !tVideoUrl.includes("youtube") && !tVideoUrl.includes("youtu.be") && !tVideoUrl.includes("instagram.com") && (
+                      <div className="rounded-xl overflow-hidden bg-black border border-[#74B487]/30 max-h-40 flex items-center justify-center">
+                        <video src={tVideoUrl} controls className="w-full max-h-40 object-contain" />
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -4104,6 +4208,80 @@ export const Admin: React.FC = () => {
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {/* Photo Review Upload (if image) */}
+              {tMediaType === "image" && (
+                <div className="space-y-3 p-4 bg-[#E8F1E9]/50 rounded-2xl border border-[#74B487]/40">
+                  <label className="block font-bold text-[#0E382E] uppercase">
+                    Customer Review Photo (JPG, PNG, WebP) *
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      className={`cursor-pointer inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                        isUploadingReviewPoster
+                          ? "bg-stone-300 text-stone-600 cursor-not-allowed"
+                          : "bg-[#0E382E] text-white hover:bg-[#164d40]"
+                      }`}
+                    >
+                      {isUploadingReviewPoster ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-[#E67E22]" />
+                          <span>Uploading Photo...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-4 h-4 text-[#E67E22]" />
+                          <span>Upload Photo from Device</span>
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isUploadingReviewPoster}
+                        onChange={handleReviewPosterUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    <span className="text-[11px] text-stone-500 font-medium">or paste image link below</span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Photo URL (or upload from device above)"
+                      value={tVideoPoster}
+                      onChange={(e) => setTVideoPoster(e.target.value)}
+                      className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold text-xs"
+                    />
+                    {tVideoPoster && (
+                      <button
+                        type="button"
+                        onClick={() => setTVideoPoster("")}
+                        className="px-2.5 py-2 bg-stone-100 hover:bg-red-50 text-stone-600 hover:text-red-600 rounded-xl text-xs font-bold border border-stone-200 transition-colors flex items-center gap-1 shrink-0"
+                        title="Remove photo"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Clear</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {tVideoPoster && (
+                    <div className="flex items-center gap-3 p-2 bg-white/80 rounded-xl border border-[#74B487]/30">
+                      <img
+                        src={tVideoPoster}
+                        alt="Review photo preview"
+                        className="w-14 h-14 object-cover rounded-lg border border-[#74B487]/40 shadow-sm"
+                      />
+                      <div className="text-xs text-[#0E382E] overflow-hidden">
+                        <p className="font-bold text-[#0E382E]">Photo Preview</p>
+                        <p className="text-[11px] text-stone-500 truncate max-w-xs">{tVideoPoster}</p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
