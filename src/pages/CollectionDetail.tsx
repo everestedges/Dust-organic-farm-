@@ -1,12 +1,19 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ShoppingBag, Eye, Heart, Zap } from "lucide-react";
-import { collections, products, Collection, Product } from "@/lib/data";
+import { collections, Collection, Product } from "@/lib/data";
 import { useCartStore } from "@/lib/cart-store";
+import { useProductsStore } from "@/lib/products-store";
 
 export const CollectionDetail: React.FC = () => {
   const navigate = useNavigate();
   const { slug } = useParams<{ slug: string }>();
+  const { products, fetchProducts } = useProductsStore();
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
   const defaultCollection = collections[0] as Collection;
   const collection: Collection = collections.find((c) => c.slug === slug) ?? defaultCollection;
 

@@ -1,13 +1,19 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Heart, ShoppingBag, Trash2, Eye, Zap } from "lucide-react";
-import { products, Product } from "@/lib/data";
+import { Product } from "@/lib/data";
 import { useCartStore } from "@/lib/cart-store";
+import { useProductsStore } from "@/lib/products-store";
 
 export const Wishlist: React.FC = () => {
   const navigate = useNavigate();
   const { wishlist, toggleWishlist, addToCart } =
     useCartStore();
+  const { products, fetchProducts } = useProductsStore();
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
 
   const savedProducts = products.filter((p) => wishlist.includes(p.id));
 

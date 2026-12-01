@@ -2,12 +2,20 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Search, X, ArrowRight, Zap } from "lucide-react";
 import { useCartStore } from "@/lib/cart-store";
-import { products, Product } from "@/lib/data";
+import { Product } from "@/lib/data";
+import { useProductsStore } from "@/lib/products-store";
 
 export const SearchOverlay: React.FC = () => {
   const navigate = useNavigate();
   const { isSearchOpen, setSearchOpen, addToCart } = useCartStore();
+  const { products, fetchProducts } = useProductsStore();
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    if (isSearchOpen) {
+      fetchProducts();
+    }
+  }, [isSearchOpen, fetchProducts]);
 
   const handleBuyNow = (product: Product) => {
     addToCart(product, 1);

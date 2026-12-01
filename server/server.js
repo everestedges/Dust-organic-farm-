@@ -1354,6 +1354,7 @@ app.get("/api/products", async (req, res) => {
         storyImage: richData.storyImage || r.image_url || "/logo.png",
         posterImage: richData.posterImage,
         infographicImage: richData.infographicImage,
+        imagesCustomized: Boolean(richData.imagesCustomized),
         accent: richData.accent || "rose",
         stock:
           r.stock_qty !== null && r.stock_qty !== undefined
@@ -1462,33 +1463,33 @@ app.put("/api/products/:id", async (req, res) => {
     const targetSlug = p.slug || id;
     const targetName = p.name || "";
 
-    // 1. First find which product row exists in MySQL:
+    // 1. First find which product row exists in MySQL (match ORDER BY id DESC so newest row aligns with GET /api/products):
     let rows = [];
     if (isNumId) {
-      rows = await query("SELECT * FROM products WHERE id = ? OR slug = ? LIMIT 1", [Number(id), targetSlug]);
+      rows = await query("SELECT * FROM products WHERE id = ? OR slug = ? ORDER BY id DESC LIMIT 1", [Number(id), targetSlug]);
     } else {
       rows = await query(
-        "SELECT * FROM products WHERE slug = ? OR slug = ? OR name = ? OR data_json LIKE ? LIMIT 1",
+        "SELECT * FROM products WHERE slug = ? OR slug = ? OR name = ? OR data_json LIKE ? ORDER BY id DESC LIMIT 1",
         [id, targetSlug, targetName, `%"id":"${id}"%`]
       );
     }
 
     if (rows.length === 0 && targetName) {
-      rows = await query("SELECT * FROM products WHERE name = ? LIMIT 1", [targetName]);
+      rows = await query("SELECT * FROM products WHERE name = ? ORDER BY id DESC LIMIT 1", [targetName]);
     }
 
     if (rows.length === 0) {
       const lower = String(id).toLowerCase();
       if (lower.includes("ragi") || lower.includes("laddoo")) {
-        rows = await query("SELECT * FROM products WHERE slug LIKE '%ragi%' OR name LIKE '%Ragi%' LIMIT 1");
+        rows = await query("SELECT * FROM products WHERE slug LIKE '%ragi%' OR name LIKE '%Ragi%' ORDER BY id DESC LIMIT 1");
       } else if (lower.includes("paan")) {
-        rows = await query("SELECT * FROM products WHERE slug LIKE '%paan%' OR name LIKE '%Paan%' LIMIT 1");
+        rows = await query("SELECT * FROM products WHERE slug LIKE '%paan%' OR name LIKE '%Paan%' ORDER BY id DESC LIMIT 1");
       } else if (lower.includes("almond")) {
-        rows = await query("SELECT * FROM products WHERE slug LIKE '%almond%' OR name LIKE '%Almond%' LIMIT 1");
+        rows = await query("SELECT * FROM products WHERE slug LIKE '%almond%' OR name LIKE '%Almond%' ORDER BY id DESC LIMIT 1");
       } else if (lower.includes("cashew")) {
-        rows = await query("SELECT * FROM products WHERE slug LIKE '%cashew%' OR name LIKE '%Cashew%' LIMIT 1");
+        rows = await query("SELECT * FROM products WHERE slug LIKE '%cashew%' OR name LIKE '%Cashew%' ORDER BY id DESC LIMIT 1");
       } else if (lower.includes("shampoo")) {
-        rows = await query("SELECT * FROM products WHERE slug LIKE '%shampoo%' OR name LIKE '%Shampoo%' LIMIT 1");
+        rows = await query("SELECT * FROM products WHERE slug LIKE '%shampoo%' OR name LIKE '%Shampoo%' ORDER BY id DESC LIMIT 1");
       }
     }
 

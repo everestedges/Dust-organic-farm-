@@ -118,8 +118,9 @@ export interface Product {
   heritageQuote: string;
   images: { src: string; alt: string }[];
   storyImage: string;
-  posterImage?: string;
-  infographicImage?: string;
+  posterImage?: string | undefined;
+  infographicImage?: string | undefined;
+  imagesCustomized?: boolean | undefined;
   accent: "amber" | "rose" | "emerald";
   stock: number;
   sku: string;

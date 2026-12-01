@@ -65,14 +65,27 @@ export const useProductsStore = create<ProductsState>()(
                   mergedMap.set(getProductKey(p), p);
                 });
 
-              // Overlay DB products (preserve high-res bundled media for core products unless custom image was uploaded)
+              // Overlay DB products (preserve high-res bundled media for unedited legacy rows;
+              // respect any admin-customized or uploaded images verbatim)
+              const seenDbKeys = new Set<string>();
               dbProducts.forEach((p) => {
                 const key = getProductKey(p);
+                // Because dbProducts is ordered by id DESC (newest first), skip older duplicate rows
+                if (seenDbKeys.has(key)) return;
+                seenDbKeys.add(key);
+
                 const defaultItem = mergedMap.get(key);
                 if (defaultItem) {
                   const hasCustomUpload =
-                    (p.images?.[0]?.src && (p.images[0].src.startsWith("/uploads/") || p.images[0].src.startsWith("http"))) ||
-                    (p.storyImage && (p.storyImage.startsWith("/uploads/") || p.storyImage.startsWith("http")));
+                    Boolean(p.imagesCustomized) ||
+                    (Array.isArray(p.images) &&
+                      p.images.some(
+                        (img) =>
+                          img?.src &&
+                          (img.src.startsWith("/uploads/") || img.src.startsWith("http"))
+                      )) ||
+                    (p.storyImage &&
+                      (p.storyImage.startsWith("/uploads/") || p.storyImage.startsWith("http")));
 
                   const validPrice = p.price && p.price > 0 ? p.price : defaultItem.price;
                   const validPriceDisplay = p.price && p.price > 0 ? p.priceDisplay : defaultItem.priceDisplay;
@@ -84,6 +97,8 @@ export const useProductsStore = create<ProductsState>()(
                     priceDisplay: validPriceDisplay,
                     images: hasCustomUpload ? p.images : defaultItem.images,
                     storyImage: hasCustomUpload ? p.storyImage : defaultItem.storyImage,
+                    posterImage: hasCustomUpload ? p.posterImage : defaultItem.posterImage,
+                    infographicImage: hasCustomUpload ? p.infographicImage : defaultItem.infographicImage,
                   });
                 } else {
                   const fallback = p.slug.includes("paan") ? 299 : p.slug.includes("ragi") ? 229 : p.slug.includes("almond") ? 749 : p.slug.includes("cashew") ? 649 : p.slug.includes("shampoo") ? 246 : 299;

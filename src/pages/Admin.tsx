@@ -1131,7 +1131,9 @@ export const Admin: React.FC = () => {
       .map((u) => ({ src: u, alt: newProductName }));
 
     const mainImg = newProductImageUrl.trim() || "/logo.png";
-    const allImages = [{ src: mainImg, alt: newProductName }, ...galleryList];
+    // Ensure main image isn't duplicated inside galleryList
+    const dedupedGallery = galleryList.filter((g) => g.src !== mainImg);
+    const allImages = [{ src: mainImg, alt: newProductName }, ...dedupedGallery];
 
     // Parse Badges
     const badgesArray = newProductBadges
@@ -1195,6 +1197,7 @@ export const Admin: React.FC = () => {
       heritageQuote: newProductHeritageQuote || "Inspired by time-tested Indian wellness recipes.",
       images: allImages,
       storyImage: mainImg,
+      imagesCustomized: true,
       accent: newProductAccent,
       stock: Number(newProductStock) || 100,
       sku: `DUST-${slug.toUpperCase()}`,
@@ -1214,11 +1217,21 @@ export const Admin: React.FC = () => {
     };
 
     if (editingProduct) {
+      const remainingUrls = new Set(allImages.map((img) => img.src));
       const updatedProd: Product = {
         ...editingProduct,
         ...newProd,
         id: editingProduct.id,
         slug: editingProduct.slug,
+        imagesCustomized: true,
+        posterImage:
+          editingProduct.posterImage && remainingUrls.has(editingProduct.posterImage)
+            ? editingProduct.posterImage
+            : undefined,
+        infographicImage:
+          editingProduct.infographicImage && remainingUrls.has(editingProduct.infographicImage)
+            ? editingProduct.infographicImage
+            : undefined,
       };
       const ok = await updateProduct(updatedProd);
       if (ok) {
@@ -3553,7 +3566,7 @@ export const Admin: React.FC = () => {
                                     .filter((u) => u.length > 0 && u !== imgUrl);
                                   setNewProductGalleryUrls(list.join("\n"));
                                 }}
-                                className="absolute inset-0 bg-black/60 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold"
+                                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow-sm transition-transform hover:scale-110 text-[10px] font-bold"
                               >
                                 ✕
                               </button>
