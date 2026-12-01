@@ -12,7 +12,7 @@ import {
   Filter,
   Plus,
   Upload,
-  Video,
+  Image as ImageIcon,
   Loader2,
   ChevronLeft,
   ChevronRight,
@@ -39,6 +39,7 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
     currentProductSlug ?? "all"
   );
   const [selectedVideo, setSelectedVideo] = useState<Testimonial | null>(null);
+  const [selectedReviewImage, setSelectedReviewImage] = useState<string | null>(null);
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
@@ -63,11 +64,8 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
   const [rating, setRating] = useState(5);
   const [reviewTitle, setReviewTitle] = useState("");
   const [reviewComment, setReviewComment] = useState("");
-  const [isMediaVideo, setIsMediaVideo] = useState(false);
-  const [videoUrl, setVideoUrl] = useState("");
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [videoPreview, setVideoPreview] = useState<string | null>(null);
-  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
   const approvedList = testimonials.filter((t) => t.isApproved);
@@ -124,31 +122,37 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
     return () => clearInterval(interval);
   }, [isReviewCarouselHovered, textReviews.length]);
 
-  const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 50 * 1024 * 1024) {
-      alert("Video file size is too large. Please select a video under 50 MB.");
+    if (!file.type.startsWith("image/")) {
+      alert("Only image files (JPG, PNG, WebP) are allowed for reviews.");
+      e.target.value = "";
       return;
     }
-    setVideoFile(file);
-    setVideoPreview(URL.createObjectURL(file));
+    if (file.size > 10 * 1024 * 1024) {
+      alert("Image file size is too large. Please select a photo under 10 MB.");
+      e.target.value = "";
+      return;
+    }
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
   };
 
   const handleCreateReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authorName.trim() || !reviewComment.trim()) return;
 
-    let finalVideoUrl = videoUrl.trim();
+    let uploadedImageUrl: string | undefined;
 
-    if (isMediaVideo && videoFile) {
+    if (imageFile) {
       setIsUploading(true);
       try {
         const base64Data = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result as string);
           reader.onerror = reject;
-          reader.readAsDataURL(videoFile);
+          reader.readAsDataURL(imageFile);
         });
 
         const apiBase =
@@ -156,20 +160,20 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
             ? "/api"
             : "http://localhost:5000/api";
 
-        const uploadRes = await fetch(`${apiBase}/upload-video`, {
+        const uploadRes = await fetch(`${apiBase}/upload-image`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ video: base64Data, filename: videoFile.name }),
+          body: JSON.stringify({ image: base64Data, filename: imageFile.name }),
         });
 
         const uploadData = await uploadRes.json();
         if (uploadRes.ok && uploadData.success && uploadData.url) {
-          finalVideoUrl = uploadData.url;
+          uploadedImageUrl = uploadData.url;
         } else {
-          alert(`Video upload failed: ${uploadData.error || "Server error"}. Submitting review without video.`);
+          alert(`Image upload failed: ${uploadData.error || "Server error"}. Submitting review without photo.`);
         }
       } catch (uploadErr: any) {
-        alert(`Error uploading video: ${uploadErr.message}. Submitting review without video.`);
+        alert(`Error uploading image: ${uploadErr.message}. Submitting review without photo.`);
       } finally {
         setIsUploading(false);
       }
@@ -187,10 +191,10 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
       rating,
       title: reviewTitle.trim() || "Wholesome natural taste!",
       comment: reviewComment.trim(),
-      mediaType: isMediaVideo && finalVideoUrl ? "video" : "text",
-      videoUrl: isMediaVideo && finalVideoUrl ? finalVideoUrl : undefined,
-      videoPoster: matchedProduct ? matchedProduct.storyImage : undefined,
-      videoDuration: isMediaVideo ? "0:45" : undefined,
+      mediaType: uploadedImageUrl ? "image" : "text",
+      videoUrl: undefined,
+      videoPoster: uploadedImageUrl || undefined,
+      videoDuration: undefined,
       verifiedBuyer: true,
       isFeatured: true,
       isApproved: true,
@@ -209,11 +213,8 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
       setLocation("");
       setReviewTitle("");
       setReviewComment("");
-      setVideoUrl("");
-      setVideoFile(null);
-      setVideoPreview(null);
-      setShowUrlInput(false);
-      setIsMediaVideo(false);
+      setImageFile(null);
+      setImagePreview(null);
     }, 1800);
   };
 
@@ -505,6 +506,21 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
                   <p className="text-xs text-stone-600 leading-relaxed font-normal">
                     {item.comment}
                   </p>
+
+                  {/* Customer Uploaded Review Photo */}
+                  {item.mediaType === "image" && item.videoPoster && (
+                    <div
+                      onClick={() => setSelectedReviewImage(item.videoPoster!)}
+                      className="mt-2 rounded-2xl overflow-hidden border border-[#74B487]/30 bg-[#F6F5F0] cursor-pointer group/photo"
+                    >
+                      <img
+                        src={item.videoPoster}
+                        alt={`Review by ${item.customerName}`}
+                        loading="lazy"
+                        className="w-full h-44 object-cover group-hover/photo:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer with Customer Info & Product Tag */}
@@ -619,6 +635,33 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
                 </span>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Review Photo Zoom Lightbox */}
+      {selectedReviewImage && (
+        <div
+          onClick={() => setSelectedReviewImage(null)}
+          className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-2xl w-full bg-white rounded-3xl overflow-hidden shadow-2xl border border-[#74B487]/40 p-2"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedReviewImage(null)}
+              className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-black/70 hover:bg-[#E67E22] text-white flex items-center justify-center transition-colors"
+              aria-label="Close image preview"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <img
+              src={selectedReviewImage}
+              alt="Customer review photo"
+              className="w-full max-h-[80vh] object-contain rounded-2xl"
+            />
           </div>
         </div>
       )}
@@ -753,96 +796,57 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
                   />
                 </div>
 
-                {/* Optional Video Toggle & Uploader */}
+                {/* Optional Image Photo Uploader (No Video Allowed) */}
                 <div className="pt-3 border-t border-[#74B487]/20 space-y-3">
-                  <label className="flex items-center gap-2 cursor-pointer font-bold text-[#0E382E]">
-                    <input
-                      type="checkbox"
-                      checked={isMediaVideo}
-                      onChange={(e) => {
-                        setIsMediaVideo(e.target.checked);
-                        if (!e.target.checked) {
-                          setVideoFile(null);
-                          setVideoPreview(null);
-                          setVideoUrl("");
-                          setShowUrlInput(false);
-                        }
-                      }}
-                      className="rounded accent-[#E67E22] w-4 h-4 cursor-pointer"
-                    />
-                    <span className="flex items-center gap-1.5">
-                      <Video className="w-4 h-4 text-[#E67E22]" />
-                      Add a Video Review (Upload from Phone / Device)
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 font-bold text-[#0E382E] text-xs">
+                      <ImageIcon className="w-4 h-4 text-[#E67E22]" />
+                      Add a Photo (Optional)
                     </span>
-                  </label>
+                    <span className="text-[10px] text-stone-500 font-semibold">Images only (JPG, PNG, WebP)</span>
+                  </div>
 
-                  {isMediaVideo && (
-                    <div className="space-y-3 p-3.5 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/40">
-                      {/* Direct Device File Upload */}
-                      <div>
-                        <label className="block text-[11px] font-bold text-[#0E382E] mb-1.5">
-                          Upload Video File from Camera / Gallery:
-                        </label>
-                        <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-[#74B487]/60 hover:border-[#E67E22] rounded-xl bg-white cursor-pointer transition-colors group">
-                          <Upload className="w-6 h-6 text-[#1F684B] group-hover:text-[#E67E22] mb-1.5 transition-colors" />
-                          <span className="font-extrabold text-[#0E382E] text-xs text-center">
-                            {videoFile ? videoFile.name : "Tap to Choose Video (MP4, MOV, WebM)"}
-                          </span>
-                          <span className="text-[10px] text-stone-500 mt-0.5">
-                            {videoFile
-                              ? `${(videoFile.size / (1024 * 1024)).toFixed(1)} MB selected • Click to change`
-                              : "Max file size: 50 MB"}
-                          </span>
-                          <input
-                            type="file"
-                            accept="video/mp4,video/webm,video/quicktime,video/*"
-                            onChange={handleVideoFileChange}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
+                  <div className="space-y-3 p-3.5 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/40">
+                    <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-[#74B487]/60 hover:border-[#E67E22] rounded-xl bg-white cursor-pointer transition-colors group">
+                      <Upload className="w-6 h-6 text-[#1F684B] group-hover:text-[#E67E22] mb-1.5 transition-colors" />
+                      <span className="font-extrabold text-[#0E382E] text-xs text-center">
+                        {imageFile ? imageFile.name : "Tap to Choose Photo (JPG, PNG, WebP)"}
+                      </span>
+                      <span className="text-[10px] text-stone-500 mt-0.5">
+                        {imageFile
+                          ? `${(imageFile.size / (1024 * 1024)).toFixed(2)} MB selected • Click to change`
+                          : "Max file size: 10 MB"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/*"
+                        onChange={handleImageFileChange}
+                        className="hidden"
+                      />
+                    </label>
 
-                      {/* Video Preview */}
-                      {videoPreview && (
-                        <div className="relative rounded-xl overflow-hidden bg-black max-h-48 flex items-center justify-center">
-                          <video src={videoPreview} controls className="w-full max-h-48 object-contain" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setVideoFile(null);
-                              setVideoPreview(null);
-                            }}
-                            className="absolute top-2 right-2 bg-black/70 hover:bg-black text-white rounded-full p-1 transition-colors cursor-pointer"
-                            title="Remove video"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Optional Web Link Alternative */}
-                      <div className="pt-1 border-t border-[#74B487]/20">
+                    {/* Image Preview */}
+                    {imagePreview && (
+                      <div className="relative rounded-xl overflow-hidden bg-white border border-[#74B487]/30 max-h-48 flex items-center justify-center p-1">
+                        <img
+                          src={imagePreview}
+                          alt="Selected review photo"
+                          className="max-h-44 w-auto object-contain rounded-lg"
+                        />
                         <button
                           type="button"
-                          onClick={() => setShowUrlInput(!showUrlInput)}
-                          className="text-[11px] text-[#1F684B] hover:text-[#E67E22] font-bold underline transition-colors cursor-pointer"
+                          onClick={() => {
+                            setImageFile(null);
+                            setImagePreview(null);
+                          }}
+                          className="absolute top-2 right-2 bg-black/70 hover:bg-red-600 text-white rounded-full p-1 transition-colors cursor-pointer"
+                          title="Remove photo"
                         >
-                          {showUrlInput
-                            ? "Hide link input"
-                            : "Or paste YouTube / Reel / Video link instead"}
+                          <X className="w-3.5 h-3.5" />
                         </button>
-                        {showUrlInput && (
-                          <input
-                            type="url"
-                            placeholder="e.g. https://instagram.com/reel/... or https://youtu.be/..."
-                            value={videoUrl}
-                            onChange={(e) => setVideoUrl(e.target.value)}
-                            className="w-full mt-2 p-2.5 bg-white border border-[#74B487]/40 rounded-xl text-[#0E382E] text-base sm:text-xs focus:outline-none focus:border-[#E67E22]"
-                          />
-                        )}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
 
                 <div className="pt-2">
@@ -853,8 +857,8 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
                   >
                     {isUploading ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin text-[#E67E22]" />
-                        <span>Uploading Video File... Please wait</span>
+                        <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        <span>Uploading Photo... Please wait</span>
                       </>
                     ) : (
                       "Submit Review"

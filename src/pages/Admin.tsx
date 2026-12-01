@@ -170,7 +170,7 @@ export const Admin: React.FC = () => {
   const [tRating, setTRating] = useState(5);
   const [tTitle, setTTitle] = useState("");
   const [tComment, setTComment] = useState("");
-  const [tMediaType, setTMediaType] = useState<"video" | "text">("video");
+  const [tMediaType, setTMediaType] = useState<"video" | "text" | "image">("video");
   const [tVideoUrl, setTVideoUrl] = useState("");
   const [tVideoPoster, setTVideoPoster] = useState("");
   const [tVideoDuration, setTVideoDuration] = useState("0:45");
@@ -205,7 +205,7 @@ export const Admin: React.FC = () => {
     setTRating(t.rating);
     setTTitle(t.title);
     setTComment(t.comment);
-    setTMediaType(t.mediaType === "video" ? "video" : "text");
+    setTMediaType(t.mediaType === "video" ? "video" : t.mediaType === "image" ? "image" : "text");
     setTVideoUrl(t.videoUrl || "");
     setTVideoPoster(t.videoPoster || "");
     setTVideoDuration(t.videoDuration || "0:45");
@@ -234,7 +234,12 @@ export const Admin: React.FC = () => {
         comment: tComment.trim(),
         mediaType: tMediaType,
         videoUrl: tMediaType === "video" ? tVideoUrl.trim() : undefined,
-        videoPoster: tMediaType === "video" ? (tVideoPoster.trim() || defaultPoster) : undefined,
+        videoPoster:
+          tMediaType === "video"
+            ? (tVideoPoster.trim() || defaultPoster)
+            : tMediaType === "image"
+            ? (tVideoPoster.trim() || editingTestimonial.videoPoster)
+            : undefined,
         videoDuration: tMediaType === "video" ? tVideoDuration.trim() : undefined,
         verifiedBuyer: tVerified,
         isFeatured: tFeatured,
@@ -251,7 +256,12 @@ export const Admin: React.FC = () => {
         comment: tComment.trim(),
         mediaType: tMediaType,
         videoUrl: tMediaType === "video" ? tVideoUrl.trim() : undefined,
-        videoPoster: tMediaType === "video" ? (tVideoPoster.trim() || defaultPoster) : undefined,
+        videoPoster:
+          tMediaType === "video"
+            ? (tVideoPoster.trim() || defaultPoster)
+            : tMediaType === "image"
+            ? (tVideoPoster.trim() || undefined)
+            : undefined,
         videoDuration: tMediaType === "video" ? tVideoDuration.trim() : undefined,
         verifiedBuyer: tVerified,
         isFeatured: tFeatured,
@@ -2942,7 +2952,7 @@ export const Admin: React.FC = () => {
                   >
                     {/* Left: Thumbnail & Details */}
                     <div className="flex gap-4 items-start">
-                      {/* Video Thumbnail or Text Icon */}
+                      {/* Video Thumbnail, Photo Thumbnail, or Text Icon */}
                       {t.mediaType === "video" ? (
                         <div
                           onClick={() => t.videoUrl && setPreviewVideoUrl(t.videoUrl)}
@@ -2970,6 +2980,14 @@ export const Admin: React.FC = () => {
                             </span>
                           )}
                         </div>
+                      ) : t.mediaType === "image" && t.videoPoster ? (
+                        <div className="w-20 h-20 rounded-xl overflow-hidden bg-white shrink-0 border border-[#74B487]/40 shadow-xs">
+                          <img
+                            src={t.videoPoster}
+                            alt={`Review by ${t.customerName}`}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
                       ) : (
                         <div className="w-16 h-16 rounded-xl bg-[#E8F1E9] text-[#0E382E] flex items-center justify-center shrink-0 border border-[#74B487]/40">
                           <MessageSquare className="w-7 h-7 text-[#E67E22]" />
@@ -2994,7 +3012,11 @@ export const Admin: React.FC = () => {
                             </span>
                           )}
                           <span className="text-[10px] font-bold text-[#E67E22] bg-white px-2 py-0.5 rounded-full border border-[#E67E22]/30">
-                            {t.mediaType === "video" ? "🎥 Video Story" : "📝 Written Review"}
+                            {t.mediaType === "video"
+                              ? "🎥 Video Story"
+                              : t.mediaType === "image"
+                              ? "📷 Photo Review"
+                              : "📝 Written Review"}
                           </span>
                         </div>
 
