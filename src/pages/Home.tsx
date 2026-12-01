@@ -206,7 +206,7 @@ export const Home: React.FC = () => {
 
         {/* Steady Overlay Content (Hidden on slides with hideOverlay: true) */}
         <div
-          className={`absolute inset-0 z-20 flex flex-col items-center justify-end md:justify-center text-center px-4 sm:px-8 pb-8 sm:pb-10 md:pb-0 pointer-events-none transition-all duration-700 ease-in-out ${
+          className={`absolute inset-0 z-20 flex flex-col items-center justify-end md:justify-center text-center px-4 sm:px-8 pb-8 sm:pb-10 md:pb-0 transition-all duration-700 ease-in-out ${
             homeHeroBanners[activeHeroBannerIdx]?.hideOverlay
               ? "opacity-0 pointer-events-none translate-y-3"
               : "opacity-100 pointer-events-auto translate-y-0"
