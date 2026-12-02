@@ -500,6 +500,92 @@ export const Admin: React.FC = () => {
   // State 9: Distributor Leads
   const [distributorLeads, setDistributorLeads] = useState<any[]>([]);
 
+  // Notification "Mark as Read" state for Coupons & Upcoming Banners (persisted in localStorage)
+  const [seenCouponIds, setSeenCouponIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("dust_admin_seen_coupon_ids");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [seenBannerIds, setSeenBannerIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("dust_admin_seen_banner_ids");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const markCouponAsRead = (id: string | number) => {
+    const key = String(id);
+    setSeenCouponIds((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev, key];
+      try {
+        localStorage.setItem("dust_admin_seen_coupon_ids", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const markAllCouponsAsRead = () => {
+    const allIds = coupons.map((c) => String(c.id));
+    setSeenCouponIds((prev) => {
+      const next = Array.from(new Set([...prev, ...allIds]));
+      try {
+        localStorage.setItem("dust_admin_seen_coupon_ids", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const markBannerAsRead = (id: string | number) => {
+    const key = String(id);
+    setSeenBannerIds((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev, key];
+      try {
+        localStorage.setItem("dust_admin_seen_banner_ids", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const markAllBannersAsRead = () => {
+    const allIds = upcomingBanners.map((b) => String(b.id));
+    setSeenBannerIds((prev) => {
+      const next = Array.from(new Set([...prev, ...allIds]));
+      try {
+        localStorage.setItem("dust_admin_seen_banner_ids", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const markLeadAsRead = async (leadId: string | number) => {
+    setDistributorLeads((prev) =>
+      prev.map((l) => (l.id === leadId ? { ...l, isRead: true, status: "Read" } : l))
+    );
+    try {
+      await fetch(`${API_BASE}/distributor-leads/${leadId}/read`, { method: "PUT" });
+    } catch {}
+  };
+
+  const markAllLeadsAsRead = async () => {
+    setDistributorLeads((prev) =>
+      prev.map((l) => ({ ...l, isRead: true, status: "Read" }))
+    );
+    try {
+      await fetch(`${API_BASE}/distributor-leads/mark-all-read`, { method: "PUT" });
+    } catch {}
+  };
+
+  const unreadCouponsCount = coupons.filter((c) => !seenCouponIds.includes(String(c.id))).length;
+  const unreadBannersCount = upcomingBanners.filter((b) => !seenBannerIds.includes(String(b.id))).length;
+  const unreadLeadsCount = distributorLeads.filter((l) => !l.isRead).length;
+
   const [isLoadingLive, setIsLoadingLive] = useState(false);
 
   const API_BASE =
@@ -582,7 +668,8 @@ export const Admin: React.FC = () => {
               channel: l.channel,
               investment: l.investment_capacity,
               message: l.message || "",
-              status: "New",
+              isRead: Boolean(l.is_read),
+              status: l.is_read ? "Read" : (l.status || "New"),
               date: l.created_at
                 ? new Date(l.created_at).toLocaleDateString("en-IN", {
                     day: "numeric",
@@ -1524,9 +1611,9 @@ export const Admin: React.FC = () => {
               }`}
           >
             <Ticket className="w-4 h-4 text-[#E67E22]" /> Coupons & Offers
-            {coupons.filter(c => c.isActive).length > 0 && (
-              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white">
-                {coupons.filter(c => c.isActive).length}
+            {unreadCouponsCount > 0 && (
+              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white animate-pulse">
+                {unreadCouponsCount}
               </span>
             )}
           </button>
@@ -1549,9 +1636,9 @@ export const Admin: React.FC = () => {
               }`}
           >
             <Sparkles className="w-4 h-4 text-[#E67E22]" /> Upcoming Banners
-            {upcomingBanners.length > 0 && (
-              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white">
-                {upcomingBanners.length}
+            {unreadBannersCount > 0 && (
+              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white animate-pulse">
+                {unreadBannersCount}
               </span>
             )}
           </button>
@@ -1590,9 +1677,9 @@ export const Admin: React.FC = () => {
               }`}
           >
             <MessageSquare className="w-4 h-4 text-[#E67E22]" /> Inquiries & B2B Leads
-            {distributorLeads.length > 0 && (
-              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white">
-                {distributorLeads.length}
+            {unreadLeadsCount > 0 && (
+              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white animate-pulse">
+                {unreadLeadsCount}
               </span>
             )}
           </button>
@@ -2416,7 +2503,18 @@ export const Admin: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {unreadCouponsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllCouponsAsRead}
+                    className="px-3.5 py-2.5 bg-[#E67E22]/10 hover:bg-[#E67E22]/20 text-[#E67E22] text-xs font-bold rounded-xl border border-[#E67E22]/30 transition-all inline-flex items-center gap-1.5"
+                    title="Mark all coupons as seen and clear notification badge"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#E67E22]" />
+                    <span>Mark All Read ({unreadCouponsCount})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => fetchCoupons(true)}
@@ -2488,13 +2586,22 @@ export const Admin: React.FC = () => {
                           })
                         : "No Expiry";
 
+                      const isUnreadCoupon = !seenCouponIds.includes(String(cpn.id));
+
                       return (
-                        <tr key={cpn.id} className="hover:bg-[#F6F5F0]/60 transition-colors">
+                        <tr key={cpn.id} className={`hover:bg-[#F6F5F0]/60 transition-colors ${isUnreadCoupon ? "bg-[#E67E22]/[0.03]" : ""}`}>
                           {/* Code */}
                           <td className="p-4">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 border border-stone-200 font-mono font-black text-sm text-[#0E382E]">
-                              <Ticket className="w-3.5 h-3.5 text-[#E67E22]" />
-                              {cpn.code}
+                            <div className="flex items-center gap-2">
+                              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-100 border border-stone-200 font-mono font-black text-sm text-[#0E382E]">
+                                <Ticket className="w-3.5 h-3.5 text-[#E67E22]" />
+                                {cpn.code}
+                              </div>
+                              {isUnreadCoupon && (
+                                <span className="px-2 py-0.5 text-[9px] font-black uppercase bg-[#E67E22] text-white rounded-full">
+                                  NEW
+                                </span>
+                              )}
                             </div>
                           </td>
 
@@ -2555,9 +2662,22 @@ export const Admin: React.FC = () => {
                           {/* Actions */}
                           <td className="p-4 text-right">
                             <div className="inline-flex items-center gap-1.5">
+                              {isUnreadCoupon && (
+                                <button
+                                  type="button"
+                                  onClick={() => markCouponAsRead(cpn.id)}
+                                  className="px-2 py-1 rounded-lg border border-[#E67E22]/40 bg-[#E67E22]/10 hover:bg-[#E67E22]/20 text-[#E67E22] text-[10px] font-extrabold transition-colors"
+                                  title="Mark as Read"
+                                >
+                                  ✓ Mark Read
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => openEditCouponModal(cpn)}
+                                onClick={() => {
+                                  markCouponAsRead(cpn.id);
+                                  openEditCouponModal(cpn);
+                                }}
                                 className="p-1.5 rounded-lg border border-[#74B487]/30 hover:bg-[#E8F1E9] text-[#0E382E] transition-colors"
                                 title="Edit Coupon"
                               >
@@ -2717,7 +2837,18 @@ export const Admin: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {unreadBannersCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllBannersAsRead}
+                    className="px-3.5 py-2.5 bg-[#E67E22]/10 hover:bg-[#E67E22]/20 text-[#E67E22] text-xs font-bold rounded-xl border border-[#E67E22]/30 transition-all inline-flex items-center gap-1.5"
+                    title="Mark all upcoming banners as seen and clear notification badge"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#E67E22]" />
+                    <span>Mark All Read ({unreadBannersCount})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => fetchUpcomingBanners(true)}
@@ -2841,10 +2972,22 @@ export const Admin: React.FC = () => {
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex items-center gap-2 w-full lg:w-auto justify-end shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#74B487]/20">
+                    <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#74B487]/20">
+                      {!seenBannerIds.includes(String(banner.id)) && (
+                        <button
+                          type="button"
+                          onClick={() => markBannerAsRead(banner.id)}
+                          className="px-3.5 py-2 bg-[#E67E22]/10 hover:bg-[#E67E22]/20 text-[#E67E22] text-xs font-extrabold rounded-xl transition-colors inline-flex items-center gap-1.5 border border-[#E67E22]/30"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Mark as Read
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => openEditUpcomingBannerModal(banner)}
+                        onClick={() => {
+                          markBannerAsRead(banner.id);
+                          openEditUpcomingBannerModal(banner);
+                        }}
                         className="px-4 py-2 bg-[#0E382E] hover:bg-[#1F684B] text-white text-xs font-extrabold rounded-xl transition-colors inline-flex items-center gap-1.5 shadow-xs"
                       >
                         <Edit3 className="w-3.5 h-3.5" /> Edit
@@ -3220,9 +3363,30 @@ export const Admin: React.FC = () => {
         {/* Tab 10: Inquiries & B2B Leads (#15) */}
         {activeTab === "leads" && (
           <div className="bg-white p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
-            <div>
-              <h3 className="text-xl font-extrabold text-[#0E382E]">B2B Distributor & Contact Inquiries</h3>
-              <p className="text-xs text-[#1F684B]">Review regional wholesale applications and support messages.</p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl font-extrabold text-[#0E382E]">B2B Distributor & Contact Inquiries</h3>
+                  {unreadLeadsCount > 0 && (
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#E67E22] text-white">
+                      {unreadLeadsCount} New
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#1F684B]">Review regional wholesale applications and support messages. Click any message or &ldquo;Mark as Read&rdquo; to clear notification.</p>
+              </div>
+
+              {unreadLeadsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllLeadsAsRead}
+                  className="px-4 py-2.5 bg-[#E67E22]/10 hover:bg-[#E67E22]/20 text-[#E67E22] text-xs font-bold rounded-xl border border-[#E67E22]/30 transition-all inline-flex items-center gap-1.5 self-start sm:self-center shrink-0"
+                  title="Mark all inquiries as read and clear notification badge"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#E67E22]" />
+                  <span>Mark All Read ({unreadLeadsCount})</span>
+                </button>
+              )}
             </div>
 
             <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
@@ -3235,7 +3399,7 @@ export const Admin: React.FC = () => {
                     <th className="p-4">Channel</th>
                     <th className="p-4">Investment / Type</th>
                     <th className="p-4">Message / Notes</th>
-                    <th className="p-4">Status & Date</th>
+                    <th className="p-4">Status & Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#74B487]/20 text-[#1F684B]">
@@ -3247,9 +3411,22 @@ export const Admin: React.FC = () => {
                     </tr>
                   ) : (
                     distributorLeads.map((lead) => (
-                      <tr key={lead.id} className="hover:bg-[#F6F5F0]/60 transition-colors">
+                      <tr
+                        key={lead.id}
+                        onClick={() => {
+                          if (!lead.isRead) markLeadAsRead(lead.id);
+                        }}
+                        className={`hover:bg-[#F6F5F0]/60 transition-colors cursor-pointer ${
+                          !lead.isRead ? "bg-[#E67E22]/[0.04]" : ""
+                        }`}
+                      >
                         <td className="p-4">
-                          <p className="font-extrabold text-[#0E382E]">{lead.name}</p>
+                          <div className="flex items-center gap-1.5">
+                            {!lead.isRead && (
+                              <span className="w-2 h-2 rounded-full bg-[#E67E22] animate-pulse shrink-0" title="Unread inquiry" />
+                            )}
+                            <p className="font-extrabold text-[#0E382E]">{lead.name}</p>
+                          </div>
                           <p className="text-[11px] font-bold text-[#E67E22]">{lead.company}</p>
                         </td>
                         <td className="p-4">
@@ -3268,11 +3445,31 @@ export const Admin: React.FC = () => {
                             <span className="text-stone-400 italic">None</span>
                           )}
                         </td>
-                        <td className="p-4 whitespace-nowrap">
-                          <span className="bg-[#E67E22] text-white px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase">
-                            {lead.status}
-                          </span>
-                          <p className="text-[10px] text-stone-400 mt-1 font-medium">{lead.date}</p>
+                        <td className="p-4 whitespace-nowrap space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
+                                !lead.isRead
+                                  ? "bg-[#E67E22] text-white"
+                                  : "bg-[#25D366]/20 text-[#0E382E] border border-[#25D366]/40"
+                              }`}
+                            >
+                              {!lead.isRead ? "New" : "✓ Read"}
+                            </span>
+                            {!lead.isRead && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  markLeadAsRead(lead.id);
+                                }}
+                                className="px-2 py-1 rounded-lg bg-white hover:bg-[#E8F1E9] text-[#0E382E] border border-[#74B487]/40 text-[10px] font-extrabold transition-colors"
+                              >
+                                Mark as Read
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-stone-400 font-medium">{lead.date}</p>
                         </td>
                       </tr>
                     ))

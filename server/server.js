@@ -61,9 +61,12 @@ async function initDatabaseTables() {
         investment_capacity VARCHAR(100) DEFAULT '₹20,000 – ₹50,000',
         message TEXT NULL,
         status VARCHAR(50) DEFAULT 'New',
+        is_read BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       )
     `).catch(() => {});
+    await query("ALTER TABLE distributor_leads ADD COLUMN status VARCHAR(50) DEFAULT 'New'").catch(() => {});
+    await query("ALTER TABLE distributor_leads ADD COLUMN is_read BOOLEAN DEFAULT FALSE").catch(() => {});
     await query(`
       CREATE TABLE IF NOT EXISTS upcoming_banners (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -733,11 +736,30 @@ app.post("/api/distributor-leads", async (req, res) => {
 app.get("/api/distributor-leads", async (req, res) => {
   try {
     const leads = await query(`
-      SELECT id, contact_name, company_name, phone, email, city_state, channel, investment_capacity, message, created_at
+      SELECT id, contact_name, company_name, phone, email, city_state, channel, investment_capacity, message, status, is_read, created_at
       FROM distributor_leads
       ORDER BY id DESC
     `);
     return res.json({ success: true, count: leads.length, leads });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/api/distributor-leads/mark-all-read", async (req, res) => {
+  try {
+    await query("UPDATE distributor_leads SET is_read = 1, status = 'Read' WHERE is_read = 0 OR is_read IS NULL");
+    return res.json({ success: true, message: "All leads marked as read" });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/api/distributor-leads/:id/read", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await query("UPDATE distributor_leads SET is_read = 1, status = 'Read' WHERE id = ?", [id]);
+    return res.json({ success: true, message: "Lead marked as read" });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
