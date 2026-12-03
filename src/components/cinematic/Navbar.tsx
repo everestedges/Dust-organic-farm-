@@ -72,7 +72,7 @@ export const Navbar: React.FC = () => {
               : "bg-[#F6F5F0]/95 backdrop-blur-md py-3.5 border-b border-[#74B487]/30"
           }`}
         >
-          <div className="relative w-full px-3 sm:px-6 md:px-12 lg:px-16 flex items-center justify-between">
+          <div className="relative w-full px-3 sm:px-6 md:px-6 lg:px-10 xl:px-16 flex items-center justify-between gap-2">
             {/* Mobile Hamburger Toggle (Left on mobile, hidden on md+) */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -126,7 +126,7 @@ export const Navbar: React.FC = () => {
             </div>
 
             {/* Desktop Nav Links */}
-            <nav className="hidden xl:flex items-center gap-6 font-sans">
+            <nav className="hidden md:flex items-center gap-3 lg:gap-5 xl:gap-6 font-sans">
               {[
                 { to: "/shop", label: "Shop All" },
                 { to: "/combos", label: "Combos" },
@@ -139,7 +139,7 @@ export const Navbar: React.FC = () => {
                   <Link
                     key={item.to}
                     to={item.to}
-                    className={`text-xs uppercase tracking-[0.15em] font-bold transition-all ${
+                    className={`text-[11px] lg:text-xs uppercase tracking-[0.08em] lg:tracking-[0.15em] font-bold whitespace-nowrap transition-all ${
                       isTransparent
                         ? isActive
                           ? "text-[#fab683] border-b-2 border-[#fab683] pb-0.5 drop-shadow-sm"
@@ -157,7 +157,7 @@ export const Navbar: React.FC = () => {
             </nav>
 
             {/* Right Action Icons */}
-            <div className="flex items-center gap-1 sm:gap-3 md:gap-4 shrink-0 z-10">
+            <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-3 xl:gap-4 shrink-0 z-10">
               {/* Phone Call Link */}
               <a
                 href="tel:8600694906"
