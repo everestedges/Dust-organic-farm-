@@ -3809,12 +3809,15 @@ export const Admin: React.FC = () => {
                           .map((imgUrl, idx) => (
                             <div
                               key={idx}
-                              className="relative group w-14 h-14 rounded-lg overflow-hidden border border-stone-300 bg-white shadow-xs"
+                              className="relative group w-14 h-14 rounded-lg overflow-hidden border border-stone-300 bg-white shadow-xs flex items-center justify-center"
                             >
+                              <span className="text-[8px] font-bold text-red-500 text-center px-1 leading-tight">
+                                Missing
+                              </span>
                               <img
                                 src={imgUrl}
                                 alt={`Gallery ${idx + 1}`}
-                                className="w-full h-full object-cover"
+                                className="absolute inset-0 w-full h-full object-cover bg-white"
                                 onError={(e) => {
                                   (e.target as HTMLElement).style.display = "none";
                                 }}
@@ -3829,7 +3832,7 @@ export const Admin: React.FC = () => {
                                     .filter((u) => u.length > 0 && u !== imgUrl);
                                   setNewProductGalleryUrls(list.join("\n"));
                                 }}
-                                className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow-sm transition-transform hover:scale-110 text-[10px] font-bold"
+                                className="absolute top-0.5 right-0.5 z-10 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow-sm transition-transform hover:scale-110 text-[10px] font-bold"
                               >
                                 ✕
                               </button>

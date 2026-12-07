@@ -165,6 +165,53 @@ async function initDatabaseTables() {
       `).catch(() => {});
     }
 
+    // Uploaded Media Binary Backup table (persists uploaded images/videos across Hostinger Git redeploys)
+    await query(`
+      CREATE TABLE IF NOT EXISTS uploaded_media (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        filename VARCHAR(255) NOT NULL UNIQUE,
+        mime_type VARCHAR(100) NOT NULL DEFAULT 'image/jpeg',
+        data LONGBLOB NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(() => {});
+
+    // Backfill any existing disk uploads into MySQL uploaded_media if not already backed up
+    try {
+      const diskDir = path.join(__dirname, "../public/uploads");
+      if (fs.existsSync(diskDir)) {
+        const files = await fs.promises.readdir(diskDir);
+        for (const f of files) {
+          if (!f || f.startsWith(".")) continue;
+          const existing = await query("SELECT id FROM uploaded_media WHERE filename = ? LIMIT 1", [f]).catch(() => []);
+          if (!existing || existing.length === 0) {
+            const fullPath = path.join(diskDir, f);
+            const stat = await fs.promises.stat(fullPath).catch(() => null);
+            if (stat && stat.isFile() && stat.size <= 15 * 1024 * 1024) {
+              const ext = path.extname(f).toLowerCase();
+              const mime =
+                ext === ".png" ? "image/png"
+                : ext === ".webp" ? "image/webp"
+                : ext === ".gif" ? "image/gif"
+                : ext === ".svg" ? "image/svg+xml"
+                : ext === ".mp4" ? "video/mp4"
+                : ext === ".webm" ? "video/webm"
+                : "image/jpeg";
+              const buf = await fs.promises.readFile(fullPath).catch(() => null);
+              if (buf) {
+                await query(
+                  "INSERT IGNORE INTO uploaded_media (filename, mime_type, data) VALUES (?, ?, ?)",
+                  [f, mime, buf]
+                ).catch(() => {});
+              }
+            }
+          }
+        }
+      }
+    } catch (syncErr) {
+      console.warn("⚠️ Could not backfill existing uploads into MySQL:", syncErr.message);
+    }
+
     // Package Variants table
     await query(`
       CREATE TABLE IF NOT EXISTS package_variants (
@@ -2120,7 +2167,14 @@ app.post("/api/upload-image", async (req, res) => {
     const filePath = path.join(uploadsDir, uniqueName);
 
     await fs.promises.writeFile(filePath, buffer);
-    console.log(`📸 [Upload] Saved device image: /uploads/${uniqueName} (${(buffer.length / 1024).toFixed(1)} KB)`);
+    await query(
+      `INSERT INTO uploaded_media (filename, mime_type, data)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE mime_type = VALUES(mime_type), data = VALUES(data)`,
+      [uniqueName, mimeType, buffer]
+    ).catch((dbErr) => console.warn("⚠️ Could not persist image in MySQL uploaded_media:", dbErr.message));
+
+    console.log(`📸 [Upload] Saved device image: /uploads/${uniqueName} (${(buffer.length / 1024).toFixed(1)} KB) [Disk + MySQL]`);
 
     return res.json({
       success: true,
@@ -2167,7 +2221,14 @@ app.post("/api/upload-video", async (req, res) => {
     const filePath = path.join(uploadsDir, uniqueName);
 
     await fs.promises.writeFile(filePath, buffer);
-    console.log(`🎥 [Upload] Saved review video: /uploads/${uniqueName} (${(buffer.length / (1024 * 1024)).toFixed(2)} MB)`);
+    await query(
+      `INSERT INTO uploaded_media (filename, mime_type, data)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE mime_type = VALUES(mime_type), data = VALUES(data)`,
+      [uniqueName, mimeType, buffer]
+    ).catch((dbErr) => console.warn("⚠️ Could not persist video in MySQL uploaded_media:", dbErr.message));
+
+    console.log(`🎥 [Upload] Saved review video: /uploads/${uniqueName} (${(buffer.length / (1024 * 1024)).toFixed(2)} MB) [Disk + MySQL]`);
 
     return res.json({
       success: true,
@@ -3069,6 +3130,38 @@ app.get("/sitemap.xml", async (req, res) => {
     console.error("Error generating dynamic sitemap:", err);
     res.sendFile(path.join(publicPath, "sitemap.xml"));
   }
+});
+
+// Serve uploaded media from disk first, or automatically restore from MySQL uploaded_media
+app.get("/uploads/:filename", async (req, res) => {
+  const safeName = path.basename(req.params.filename || "");
+  if (!safeName || safeName === ".gitkeep") {
+    return res.status(404).send("Not found");
+  }
+  const filePath = path.join(uploadsDir, safeName);
+
+  if (fs.existsSync(filePath)) {
+    res.setHeader("Cache-Control", "public, max-age=31536000");
+    return res.sendFile(filePath);
+  }
+
+  try {
+    const rows = await query(
+      "SELECT mime_type, data FROM uploaded_media WHERE filename = ? LIMIT 1",
+      [safeName]
+    );
+    if (rows && rows.length > 0 && rows[0].data) {
+      const buf = Buffer.isBuffer(rows[0].data) ? rows[0].data : Buffer.from(rows[0].data);
+      fs.promises.writeFile(filePath, buf).catch(() => {});
+      res.setHeader("Content-Type", rows[0].mime_type || "application/octet-stream");
+      res.setHeader("Cache-Control", "public, max-age=31536000");
+      return res.send(buf);
+    }
+  } catch (err) {
+    console.error("❌ Media restore error:", err.message);
+  }
+
+  return res.status(404).send("Media not found");
 });
 
 app.use("/uploads", express.static(uploadsDir));
