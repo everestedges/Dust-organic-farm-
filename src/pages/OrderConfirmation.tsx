@@ -1,16 +1,90 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CheckCircle2, Download, Truck, ArrowRight, Package, ShieldCheck } from "lucide-react";
-import { companyInfo, products } from "@/lib/data";
+import { CheckCircle2, Download, Truck, ArrowRight, ShieldCheck } from "lucide-react";
+import { companyInfo } from "@/lib/data";
+import { useCartStore } from "@/lib/cart-store";
+
+interface OrderDetailData {
+  order_reference: string;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
+  shipping_address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  subtotal_amount: number;
+  total_amount: number;
+  payment_method: string;
+  payment_status: string;
+  order_status: string;
+  payu_mihpayid?: string;
+  created_at?: string;
+}
+
+interface OrderItemData {
+  name: string;
+  quantity: number;
+  price: number;
+  subtotal: number;
+}
 
 export const OrderConfirmation: React.FC = () => {
   const [searchParams] = useSearchParams();
   const orderId = searchParams.get("id") || "DST-8600-9482";
-  const dateStr = new Date().toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  const paymentParam = searchParams.get("payment");
+  const mihpayidParam = searchParams.get("mihpayid");
+  const { clearCart } = useCartStore();
+
+  const [order, setOrder] = useState<OrderDetailData | null>(null);
+  const [items, setItems] = useState<OrderItemData[]>([]);
+
+  useEffect(() => {
+    if (paymentParam === "success") {
+      clearCart();
+    }
+  }, [paymentParam, clearCart]);
+
+  useEffect(() => {
+    if (!orderId) return;
+    const apiBase =
+      typeof window !== "undefined" && window.location.hostname !== "localhost"
+        ? "/api"
+        : "http://localhost:5000/api";
+
+    fetch(`${apiBase}/orders/reference/${encodeURIComponent(orderId)}`, {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && data.order) {
+          setOrder(data.order);
+          if (Array.isArray(data.items)) {
+            setItems(data.items);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [orderId]);
+
+  const dateStr = order?.created_at
+    ? new Date(order.created_at).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : new Date().toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+
+  const displaySubtotal = Number(order?.subtotal_amount ?? order?.total_amount ?? 0);
+  const displayTotal = Number(order?.total_amount ?? 0);
+  const shippingAmt = displayTotal > displaySubtotal ? displayTotal - displaySubtotal : 0;
+  const discountSaved = displaySubtotal > displayTotal ? displaySubtotal - displayTotal : 0;
+  const includedGst = ((displayTotal * 18) / 118).toFixed(2);
+  const paymentTxId = order?.payu_mihpayid || mihpayidParam;
 
   const handleDownloadInvoice = () => {
     window.print();
@@ -35,11 +109,22 @@ export const OrderConfirmation: React.FC = () => {
             <p className="text-xs text-[#1F684B] font-semibold">
               Order Reference ID: <strong className="text-[#0E382E] font-mono">{orderId}</strong>
             </p>
+            {paymentTxId && (
+              <p className="text-[11px] text-[#1F684B] font-semibold inline-flex items-center gap-1 justify-center">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#25D366]" />
+                <span>PayU Transaction ID: <strong className="font-mono text-[#0E382E]">{paymentTxId}</strong></span>
+              </p>
+            )}
           </div>
 
           <div className="p-4 bg-[#E8F1E9]/60 rounded-2xl border border-[#74B487]/30 max-w-md mx-auto text-xs text-[#1F684B] space-y-1">
-            <p>Confirmation email sent to <strong>customer@example.com</strong></p>
-            <p className="text-[11px] text-[#74B487] font-bold">Estimated Dispatch: Within 24 Hours from Pune Hub</p>
+            <p>
+              Confirmation sent for{" "}
+              <strong>{order?.customer_email || "your registered email"}</strong>
+            </p>
+            <p className="text-[11px] text-[#74B487] font-bold">
+              Estimated Dispatch: Within 24 Hours from Pune Hub
+            </p>
           </div>
 
           <div className="pt-4 flex flex-wrap justify-center gap-4 print:hidden">
@@ -89,13 +174,23 @@ export const OrderConfirmation: React.FC = () => {
               <p className="text-[10px] text-[#74B487] font-medium">
                 Address: {companyInfo.address}
               </p>
+              {order && (
+                <p className="text-[11px] text-[#0E382E] mt-2 font-semibold">
+                  Billed To: {order.customer_name} • {order.shipping_address}, {order.city} {order.pincode}
+                </p>
+              )}
             </div>
 
             <div className="text-right text-xs space-y-0.5">
               <h3 className="font-extrabold text-[#0E382E] text-base">TAX INVOICE</h3>
               <p className="font-mono text-[#1F684B]">Invoice #: {orderId}</p>
               <p className="text-[#74B487] font-semibold">Date: {dateStr}</p>
-              <p className="text-[#E67E22] font-bold">Payment Status: PAID (Prepaid UPI)</p>
+              <p className="text-[#E67E22] font-bold">
+                Payment: {order?.payment_status || "PAID"} ({order?.payment_method || "PayU Prepaid"})
+              </p>
+              {paymentTxId && (
+                <p className="text-[10px] font-mono text-stone-500">Txn ID: {paymentTxId}</p>
+              )}
             </div>
           </div>
 
@@ -116,22 +211,27 @@ export const OrderConfirmation: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#74B487]/20 text-[#1F684B]">
-                  <tr>
-                    <td className="p-3 font-semibold text-[#0E382E]">
-                      Shahi Ragi & Dry Fruit Laddoo Mix (250g Pack)
-                    </td>
-                    <td className="p-3 text-center font-bold">2</td>
-                    <td className="p-3 text-right">₹229</td>
-                    <td className="p-3 text-right font-extrabold text-[#0E382E]">₹458</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3 font-semibold text-[#0E382E]">
-                      Paan Digestive Shot Box (20g Multipack)
-                    </td>
-                    <td className="p-3 text-center font-bold">1</td>
-                    <td className="p-3 text-right">₹249</td>
-                    <td className="p-3 text-right font-extrabold text-[#0E382E]">₹249</td>
-                  </tr>
+                  {items.length > 0 ? (
+                    items.map((item, idx) => (
+                      <tr key={idx}>
+                        <td className="p-3 font-semibold text-[#0E382E]">{item.name}</td>
+                        <td className="p-3 text-center font-bold">{item.quantity}</td>
+                        <td className="p-3 text-right">₹{Number(item.price)}</td>
+                        <td className="p-3 text-right font-extrabold text-[#0E382E]">
+                          ₹{Number(item.subtotal || item.price * item.quantity)}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td className="p-3 font-semibold text-[#0E382E]">
+                        DUST Organic Wellness Order ({orderId})
+                      </td>
+                      <td className="p-3 text-center font-bold">1</td>
+                      <td className="p-3 text-right">₹{displaySubtotal}</td>
+                      <td className="p-3 text-right font-extrabold text-[#0E382E]">₹{displaySubtotal}</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -142,19 +242,27 @@ export const OrderConfirmation: React.FC = () => {
             <div className="w-full sm:w-64 space-y-2 text-xs border-t border-[#74B487]/30 pt-4">
               <div className="flex justify-between text-[#1F684B]">
                 <span>Items Subtotal</span>
-                <span className="font-bold">₹647</span>
+                <span className="font-bold">₹{displaySubtotal}</span>
               </div>
               <div className="flex justify-between text-[#1F684B]">
                 <span>GST (18% Included)</span>
-                <span className="font-bold">₹98.69</span>
+                <span className="font-bold">₹{includedGst}</span>
               </div>
+              {discountSaved > 0 && (
+                <div className="flex justify-between text-[#E67E22]">
+                  <span>Offer / Discount</span>
+                  <span className="font-bold">-₹{discountSaved}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#1F684B]">
                 <span>Shipping Charge</span>
-                <span className="text-[#25D366] font-bold">FREE</span>
+                <span className="text-[#25D366] font-bold">
+                  {shippingAmt === 0 ? "FREE" : `₹${shippingAmt}`}
+                </span>
               </div>
               <div className="flex justify-between text-[#0E382E] font-extrabold text-base pt-2 border-t border-[#74B487]/40">
                 <span>Total Paid</span>
-                <span className="text-[#E67E22]">₹647</span>
+                <span className="text-[#E67E22]">₹{displayTotal}</span>
               </div>
             </div>
           </div>

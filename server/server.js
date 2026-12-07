@@ -4,6 +4,7 @@ import cors from "cors";
 import mysql from "mysql2/promise";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -229,6 +230,9 @@ async function initDatabaseTables() {
     await query("ALTER TABLE orders ADD COLUMN velocity_label_url TEXT NULL").catch(() => {});
     await query("ALTER TABLE orders ADD COLUMN courier_name VARCHAR(100) NULL").catch(() => {});
     await query("ALTER TABLE orders ADD COLUMN velocity_status VARCHAR(100) NULL").catch(() => {});
+    await query("ALTER TABLE orders ADD COLUMN payu_txnid VARCHAR(100) NULL").catch(() => {});
+    await query("ALTER TABLE orders ADD COLUMN payu_mihpayid VARCHAR(100) NULL").catch(() => {});
+    await query("ALTER TABLE orders ADD COLUMN payu_mode VARCHAR(50) NULL").catch(() => {});
     await query("ALTER TABLE products ADD COLUMN data_json LONGTEXT NULL").catch(() => {});
     await query("ALTER TABLE products MODIFY COLUMN category_id INT UNSIGNED NULL").catch(() => {});
     // Purge legacy test duplicate products with numeric slugs (2, 3, 4, 5) and deleted test SKU Hairoil
@@ -943,8 +947,424 @@ async function createVelocityShipment(orderData) {
 }
 
 // ---------------------------------------------------------------------
-// 4. ORDERS ENDPOINTS (Inserts & Fetches from MySQL orders & order_items)
+// 4. ORDERS & PAYU HOSTED CHECKOUT ENDPOINTS
 // ---------------------------------------------------------------------
+function getPayuConfig() {
+  const key = (process.env.PAYU_KEY || "").trim();
+  const salt = (process.env.PAYU_SALT || "").trim();
+  const envMode = (process.env.PAYU_ENV || "live").trim().toLowerCase();
+  const actionUrl =
+    envMode === "test" || envMode === "sandbox"
+      ? "https://test.payu.in/_payment"
+      : "https://secure.payu.in/_payment";
+  return { key, salt, envMode, actionUrl };
+}
+
+function resolvePublicBaseUrl(req, explicitOrigin) {
+  if (process.env.PAYU_CALLBACK_BASE_URL) {
+    return process.env.PAYU_CALLBACK_BASE_URL.replace(/\/+$/, "");
+  }
+  if (explicitOrigin && /^https?:\/\//i.test(explicitOrigin)) {
+    return explicitOrigin.replace(/\/+$/, "");
+  }
+  const host = req.get("host") || "localhost:5000";
+  const isLocal = host.includes("localhost") || host.startsWith("127.0.0.1");
+  const rawProto = (req.headers["x-forwarded-proto"] || req.protocol || "https")
+    .toString()
+    .split(",")[0]
+    .trim();
+  const proto = isLocal ? rawProto : "https";
+  return `${proto}://${host}`;
+}
+
+async function dispatchOrderToVelocity(orderId, orderData) {
+  let velocityDispatch = null;
+  try {
+    velocityDispatch = await createVelocityShipment(orderData);
+    if (velocityDispatch && velocityDispatch.success) {
+      await query(
+        `UPDATE orders 
+         SET tracking_awb = ?, velocity_awb = ?, courier_name = ?, velocity_label_url = ?, velocity_order_id = ?, velocity_shipment_id = ?, order_status = 'Handed to Courier', velocity_status = 'Dispatched'
+         WHERE id = ?`,
+        [
+          velocityDispatch.awb,
+          velocityDispatch.awb,
+          velocityDispatch.courierName,
+          velocityDispatch.labelUrl,
+          velocityDispatch.velocityOrderId,
+          velocityDispatch.shipmentId,
+          orderId,
+        ]
+      ).catch(() => {});
+      console.log(
+        `✅ [Velocity SUCCESS] Auto-dispatched order ${orderData.order_reference} - AWB: ${velocityDispatch.awb} via ${velocityDispatch.courierName}`
+      );
+    } else {
+      const failReason = velocityDispatch?.error || "Dispatch failed";
+      await query(
+        "UPDATE orders SET velocity_status = ? WHERE id = ?",
+        [`Failed: ${failReason}`.slice(0, 100), orderId]
+      ).catch(() => {});
+      console.warn(
+        `⚠️ [Velocity WARNING] Order saved in DB, but auto-ship returned: ${failReason}`
+      );
+    }
+  } catch (velErr) {
+    console.warn("⚠️ Velocity auto-dispatch exception:", velErr.message);
+  }
+  return velocityDispatch;
+}
+
+async function insertOrderWithItems({
+  reference,
+  customerName,
+  customerEmail,
+  customerPhone,
+  address,
+  city,
+  state,
+  pincode,
+  subtotal,
+  total,
+  paymentMethod,
+  paymentStatus,
+  orderStatus,
+  payuTxnid,
+  items,
+}) {
+  const result = await query(
+    `INSERT INTO orders (order_reference, customer_name, customer_email, customer_phone, shipping_address, city, state, pincode, subtotal_amount, total_amount, payment_method, payment_status, order_status, payu_txnid)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      reference,
+      customerName,
+      customerEmail || "",
+      customerPhone,
+      address,
+      city || "",
+      state || "Maharashtra",
+      pincode || "",
+      subtotal || total,
+      total,
+      paymentMethod,
+      paymentStatus,
+      orderStatus,
+      payuTxnid || null,
+    ]
+  );
+
+  const orderId = result.insertId;
+
+  if (Array.isArray(items) && items.length > 0) {
+    for (const item of items) {
+      try {
+        await query(
+          `INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal)
+           VALUES (?, 1, ?, ?, ?, ?)`,
+          [
+            orderId,
+            item.name || "DUST Product",
+            item.quantity || 1,
+            item.price || 0,
+            (item.price || 0) * (item.quantity || 1),
+          ]
+        );
+      } catch (itemErr) {
+        console.warn("Could not insert order item:", itemErr.message);
+      }
+    }
+  }
+
+  return orderId;
+}
+
+// POST /api/payment/payu/initiate - Create pending order & generate PayU SHA-512 hash
+app.post("/api/payment/payu/initiate", async (req, res) => {
+  const {
+    reference,
+    customerName,
+    customerEmail,
+    customerPhone,
+    address,
+    city,
+    state,
+    pincode,
+    total,
+    subtotal,
+    paymentMethod,
+    items,
+    frontendOrigin,
+  } = req.body;
+
+  try {
+    const { key, salt, envMode, actionUrl } = getPayuConfig();
+    if (!key || !salt) {
+      return res.status(500).json({
+        success: false,
+        message: "PayU credentials (PAYU_KEY / PAYU_SALT) are not configured on the server.",
+      });
+    }
+
+    if (!customerEmail || !customerEmail.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer email is required to proceed to PayU payment.",
+      });
+    }
+
+    const numericTotal = Number(total);
+    if (!Number.isFinite(numericTotal) || numericTotal <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Order amount must be greater than ₹0.",
+      });
+    }
+
+    const txnid = (
+      reference ||
+      `DST-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`
+    )
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 25);
+
+    const amount = numericTotal.toFixed(2);
+    const cleanName = (customerName || "Customer").trim().replace(/[|\r\n]/g, " ");
+    const firstname = cleanName.split(/\s+/)[0] || "Customer";
+    const email = customerEmail.trim().replace(/[|\r\n]/g, "");
+    const phoneDigits = String(customerPhone || "").replace(/[^0-9]/g, "");
+    const phone = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : "9999999999";
+    const productinfo = `DUST Order ${txnid}`.replace(/[|\r\n]/g, " ").slice(0, 100);
+    const normalizedMethod = String(paymentMethod || "UPI").toUpperCase();
+
+    const orderId = await insertOrderWithItems({
+      reference: txnid,
+      customerName: cleanName,
+      customerEmail: email,
+      customerPhone: customerPhone || phone,
+      address: address || "",
+      city: city || "Pune",
+      state: state || "Maharashtra",
+      pincode: pincode || "",
+      subtotal: Number(subtotal) || numericTotal,
+      total: numericTotal,
+      paymentMethod: normalizedMethod === "COD" ? "UPI" : normalizedMethod,
+      paymentStatus: "PENDING",
+      orderStatus: "Awaiting Payment",
+      payuTxnid: txnid,
+      items,
+    });
+
+    const baseUrl = resolvePublicBaseUrl(req, frontendOrigin);
+    const callbackUrl = `${baseUrl}/api/payment/payu/callback`;
+
+    // PayU SHA-512 forward hash:
+    // sha512(key|txnid|amount|productinfo|firstname|email|udf1|udf2|udf3|udf4|udf5|udf6|udf7|udf8|udf9|udf10|SALT)
+    const hashString = [
+      key,
+      txnid,
+      amount,
+      productinfo,
+      firstname,
+      email,
+      "", "", "", "", "", // udf1..udf5
+      "", "", "", "", "", // udf6..udf10
+      salt,
+    ].join("|");
+
+    const hash = crypto.createHash("sha512").update(hashString).digest("hex");
+
+    console.log(
+      `💳 [PayU ${envMode.toUpperCase()}] Initiated txnid=${txnid} (Order #${orderId}) Amount=₹${amount} Callback=${callbackUrl}`
+    );
+
+    return res.json({
+      success: true,
+      payuUrl: actionUrl,
+      orderId,
+      txnid,
+      params: {
+        key,
+        txnid,
+        amount,
+        productinfo,
+        firstname,
+        email,
+        phone,
+        surl: callbackUrl,
+        furl: callbackUrl,
+        hash,
+        udf1: "",
+        udf2: "",
+        udf3: "",
+        udf4: "",
+        udf5: "",
+        address1: (address || "").slice(0, 100),
+        city: (city || "").slice(0, 50),
+        state: (state || "Maharashtra").slice(0, 50),
+        country: "India",
+        zipcode: (pincode || "").slice(0, 10),
+      },
+    });
+  } catch (err) {
+    console.error("❌ PayU Initiate Error:", err.message);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to initiate PayU payment: " + err.message,
+    });
+  }
+});
+
+// POST /api/payment/payu/callback - Verifies PayU reverse SHA-512 hash for surl & furl
+app.post("/api/payment/payu/callback", async (req, res) => {
+  const body = req.body || {};
+  const {
+    key,
+    txnid,
+    amount,
+    productinfo,
+    firstname,
+    email,
+    status,
+    hash,
+    mihpayid,
+    mode,
+    error_Message,
+    additionalCharges,
+    udf1 = "",
+    udf2 = "",
+    udf3 = "",
+    udf4 = "",
+    udf5 = "",
+    udf6 = "",
+    udf7 = "",
+    udf8 = "",
+    udf9 = "",
+    udf10 = "",
+  } = body;
+
+  const redirectBase = resolvePublicBaseUrl(req, process.env.FRONTEND_URL);
+
+  try {
+    const { key: configKey, salt } = getPayuConfig();
+    const reverseParts = [
+      salt,
+      status || "",
+      udf10 || "",
+      udf9 || "",
+      udf8 || "",
+      udf7 || "",
+      udf6 || "",
+      udf5 || "",
+      udf4 || "",
+      udf3 || "",
+      udf2 || "",
+      udf1 || "",
+      email || "",
+      firstname || "",
+      productinfo || "",
+      amount || "",
+      txnid || "",
+      key || configKey,
+    ];
+    if (additionalCharges) {
+      reverseParts.unshift(additionalCharges);
+    }
+
+    const expectedHash = crypto
+      .createHash("sha512")
+      .update(reverseParts.join("|"))
+      .digest("hex")
+      .toLowerCase();
+
+    const receivedHash = String(hash || "").toLowerCase();
+    const isHashValid = Boolean(salt) && receivedHash.length > 0 && receivedHash === expectedHash;
+    const isPaymentSuccess = String(status || "").toLowerCase() === "success";
+
+    if (!isHashValid) {
+      console.error(`❌ [PayU CALLBACK] Hash mismatch for txnid=${txnid}! status=${status}`);
+      if (txnid) {
+        await query(
+          "UPDATE orders SET payment_status = 'FAILED', order_status = 'Verification Failed', payu_mihpayid = ? WHERE order_reference = ? OR payu_txnid = ?",
+          [mihpayid || null, txnid, txnid]
+        ).catch(() => {});
+      }
+      return res.redirect(
+        303,
+        `${redirectBase}/checkout?payment_status=failed&id=${encodeURIComponent(txnid || "")}&reason=${encodeURIComponent("Payment signature verification failed.")}`
+      );
+    }
+
+    const orderRows = await query(
+      "SELECT * FROM orders WHERE order_reference = ? OR payu_txnid = ? LIMIT 1",
+      [txnid, txnid]
+    ).catch(() => []);
+    const orderRow = orderRows[0];
+
+    if (isPaymentSuccess) {
+      const paidMode = mode ? String(mode).toUpperCase() : orderRow?.payment_method || "UPI";
+      if (orderRow) {
+        await query(
+          `UPDATE orders
+           SET payment_status = 'PAID',
+               order_status = CASE WHEN order_status IN ('Awaiting Payment', 'Payment Failed') THEN 'Pending' ELSE order_status END,
+               payment_method = ?,
+               payu_mihpayid = ?,
+               payu_mode = ?
+           WHERE id = ?`,
+          [paidMode, mihpayid || null, mode || null, orderRow.id]
+        ).catch(() => {});
+
+        // Auto-dispatch with Velocity only after verified PAID status
+        if (!orderRow.velocity_awb) {
+          const itemRows = await query(
+            "SELECT product_name as name, quantity, unit_price as price FROM order_items WHERE order_id = ?",
+            [orderRow.id]
+          ).catch(() => []);
+          await dispatchOrderToVelocity(orderRow.id, {
+            order_reference: orderRow.order_reference,
+            customer_name: orderRow.customer_name,
+            customer_email: orderRow.customer_email,
+            customer_phone: orderRow.customer_phone,
+            shipping_address: orderRow.shipping_address,
+            city: orderRow.city || "Pune",
+            state: orderRow.state || "Maharashtra",
+            pincode: orderRow.pincode || "",
+            total_amount: Number(orderRow.total_amount) || Number(amount) || 0,
+            subtotal_amount: Number(orderRow.subtotal_amount) || Number(amount) || 0,
+            payment_method: paidMode,
+            items: itemRows,
+          });
+        }
+      }
+
+      console.log(`✅ [PayU SUCCESS] Verified txnid=${txnid}, mihpayid=${mihpayid}, mode=${paidMode}`);
+      return res.redirect(
+        303,
+        `${redirectBase}/order-confirmation?id=${encodeURIComponent(txnid || "")}&payment=success&mihpayid=${encodeURIComponent(mihpayid || "")}`
+      );
+    } else {
+      if (orderRow) {
+        await query(
+          "UPDATE orders SET payment_status = 'FAILED', order_status = 'Payment Failed', payu_mihpayid = ?, payu_mode = ? WHERE id = ?",
+          [mihpayid || null, mode || null, orderRow.id]
+        ).catch(() => {});
+      }
+      const reasonText = error_Message || `Payment ${status || "failed"}`;
+      console.warn(`⚠️ [PayU FAILED] txnid=${txnid}, status=${status}, reason=${reasonText}`);
+      return res.redirect(
+        303,
+        `${redirectBase}/checkout?payment_status=failed&id=${encodeURIComponent(txnid || "")}&reason=${encodeURIComponent(reasonText)}`
+      );
+    }
+  } catch (err) {
+    console.error("❌ PayU Callback Error:", err.message);
+    return res.redirect(
+      303,
+      `${redirectBase}/checkout?payment_status=failed&id=${encodeURIComponent(txnid || "")}&reason=${encodeURIComponent("Error verifying payment.")}`
+    );
+  }
+});
+
 app.post("/api/orders", async (req, res) => {
   const {
     reference,
@@ -970,102 +1390,42 @@ app.post("/api/orders", async (req, res) => {
     }
 
     const payment = (paymentMethod || "UPI").toUpperCase();
-    const result = await query(
-      `INSERT INTO orders (order_reference, customer_name, customer_email, customer_phone, shipping_address, city, state, pincode, subtotal_amount, total_amount, payment_method, payment_status, order_status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')`,
-      [
-        reference,
-        customerName,
-        customerEmail || "",
-        customerPhone,
-        address,
-        city || "",
-        state || "Maharashtra",
-        pincode || "",
-        subtotal || total,
-        total,
-        payment === "COD" ? "COD" : "UPI",
-        payment === "COD" ? "PENDING" : "PAID",
-      ]
-    );
-
-    const orderId = result.insertId;
-
-    if (Array.isArray(items) && items.length > 0) {
-      for (const item of items) {
-        try {
-          await query(
-            `INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal)
-             VALUES (?, 1, ?, ?, ?, ?)`,
-            [
-              orderId,
-              item.name || "DUST Product",
-              item.quantity || 1,
-              item.price || 0,
-              (item.price || 0) * (item.quantity || 1),
-            ]
-          );
-        } catch (itemErr) {
-          console.warn("Could not insert order item:", itemErr.message);
-        }
-      }
-    }
+    const orderId = await insertOrderWithItems({
+      reference,
+      customerName,
+      customerEmail,
+      customerPhone,
+      address,
+      city,
+      state,
+      pincode,
+      subtotal,
+      total,
+      paymentMethod: payment === "COD" ? "COD" : "UPI",
+      paymentStatus: payment === "COD" ? "PENDING" : "PAID",
+      orderStatus: "Pending",
+      payuTxnid: null,
+      items,
+    });
 
     console.log(
       `✅ [MySQL SUCCESS] Order saved to DB: ${reference} for ${customerName} (Total: ₹${total})`
     );
 
-    // -----------------------------------------------------------------
-    // 100% AUTOMATED AUTO-SHIP: Push order immediately to Velocity API
-    // -----------------------------------------------------------------
-    let velocityDispatch = null;
-    try {
-      velocityDispatch = await createVelocityShipment({
-        order_reference: reference,
-        customer_name: customerName,
-        customer_email: customerEmail,
-        customer_phone: customerPhone,
-        shipping_address: address,
-        city: city || "Pune",
-        state: state || "Maharashtra",
-        pincode: pincode || "",
-        total_amount: total,
-        subtotal_amount: subtotal || total,
-        payment_method: payment,
-        items,
-      });
-
-      if (velocityDispatch && velocityDispatch.success) {
-        await query(
-          `UPDATE orders 
-           SET tracking_awb = ?, velocity_awb = ?, courier_name = ?, velocity_label_url = ?, velocity_order_id = ?, velocity_shipment_id = ?, order_status = 'Handed to Courier', velocity_status = 'Dispatched'
-           WHERE id = ?`,
-          [
-            velocityDispatch.awb,
-            velocityDispatch.awb,
-            velocityDispatch.courierName,
-            velocityDispatch.labelUrl,
-            velocityDispatch.velocityOrderId,
-            velocityDispatch.shipmentId,
-            orderId,
-          ]
-        ).catch(() => {});
-        console.log(
-          `✅ [Velocity SUCCESS] Auto-dispatched order ${reference} - AWB: ${velocityDispatch.awb} via ${velocityDispatch.courierName}`
-        );
-      } else {
-        const failReason = velocityDispatch?.error || "Dispatch failed";
-        await query(
-          "UPDATE orders SET velocity_status = ? WHERE id = ?",
-          [`Failed: ${failReason}`.slice(0, 100), orderId]
-        ).catch(() => {});
-        console.warn(
-          `⚠️ [Velocity WARNING] Order saved in DB, but auto-ship returned: ${failReason}`
-        );
-      }
-    } catch (velErr) {
-      console.warn("⚠️ Velocity auto-dispatch exception:", velErr.message);
-    }
+    const velocityDispatch = await dispatchOrderToVelocity(orderId, {
+      order_reference: reference,
+      customer_name: customerName,
+      customer_email: customerEmail,
+      customer_phone: customerPhone,
+      shipping_address: address,
+      city: city || "Pune",
+      state: state || "Maharashtra",
+      pincode: pincode || "",
+      total_amount: total,
+      subtotal_amount: subtotal || total,
+      payment_method: payment,
+      items,
+    });
 
     return res.json({
       success: true,
@@ -1078,6 +1438,33 @@ app.post("/api/orders", async (req, res) => {
     return res
       .status(500)
       .json({ success: false, message: "Database error: " + err.message });
+  }
+});
+
+// GET /api/orders/reference/:ref - Fetch single order & items for Order Confirmation / Invoice
+app.get("/api/orders/reference/:ref", async (req, res) => {
+  const { ref } = req.params;
+  try {
+    const rows = await query(
+      `SELECT id, order_reference, customer_name, customer_email, customer_phone,
+              shipping_address, city, state, pincode, subtotal_amount, total_amount,
+              payment_method, payment_status, order_status, payu_txnid, payu_mihpayid, payu_mode, created_at
+       FROM orders
+       WHERE order_reference = ? OR payu_txnid = ?
+       LIMIT 1`,
+      [ref, ref]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+    const order = rows[0];
+    const items = await query(
+      "SELECT product_name as name, quantity, unit_price as price, subtotal FROM order_items WHERE order_id = ?",
+      [order.id]
+    ).catch(() => []);
+    return res.json({ success: true, order, items });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 

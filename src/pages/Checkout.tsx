@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { ShieldCheck, CheckCircle2, ArrowLeft, Clock, Ticket, Tag, X as XIcon, Sparkles } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ShieldCheck, CheckCircle2, ArrowLeft, Clock, Ticket, Tag, X as XIcon, Sparkles, AlertCircle, Lock } from "lucide-react";
 import { useCartStore } from "@/lib/cart-store";
 import { useAuthStore } from "@/lib/auth-store";
 import { useCouponsStore, Coupon } from "@/lib/coupons-store";
 
 export const Checkout: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const { cart, getSubtotal, clearCart } = useCartStore();
   const { user, isAuthenticated, openAuthModal } = useAuthStore();
+
+  const paymentFailedParam = searchParams.get("payment_status") === "failed";
+  const paymentFailureReason = searchParams.get("reason");
+  const failedOrderRef = searchParams.get("id");
 
   const { coupons, fetchCoupons, validateCoupon } = useCouponsStore();
 
@@ -133,7 +138,8 @@ export const Checkout: React.FC = () => {
       subtotal: subtotal,
       discount: discountAmount,
       promoCode: appliedCoupon?.code || null,
-      paymentMethod: isCOD ? "COD" : "UPI",
+      paymentMethod: isCOD ? "COD" : formData.paymentMethod.toUpperCase(),
+      frontendOrigin: typeof window !== "undefined" ? window.location.origin : "",
       items:
         cart.length > 0
           ? cart.map((item) => ({
@@ -153,6 +159,43 @@ export const Checkout: React.FC = () => {
     };
 
     try {
+      // Prepaid (UPI / Card / Net Banking) -> Redirect to PayU Hosted Checkout
+      if (!isCOD) {
+        const initRes = await fetch(`${apiBase}/payment/payu/initiate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const initData = await initRes.json().catch(() => ({}));
+        if (!initRes.ok || !initData.success || !initData.payuUrl || !initData.params) {
+          alert(
+            "Could not start PayU payment: " +
+              (initData.message || initRes.statusText || "Payment server error")
+          );
+          setIsSubmitting(false);
+          return;
+        }
+
+        // Submit auto-POST form to PayU Hosted Checkout page
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = initData.payuUrl;
+
+        Object.entries(initData.params).forEach(([fieldKey, fieldValue]) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = fieldKey;
+          input.value = String(fieldValue ?? "");
+          form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+        return;
+      }
+
+      // Cash on Delivery -> Create COD order directly
       const response = await fetch(`${apiBase}/orders`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -201,7 +244,6 @@ export const Checkout: React.FC = () => {
       clearCart();
     } catch (err: any) {
       alert("Network error submitting order: " + err.message + ". Please try again.");
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -252,6 +294,20 @@ export const Checkout: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Form (7 cols) */}
         <form onSubmit={handleCompleteOrder} className="lg:col-span-7 space-y-8">
+          {paymentFailedParam && (
+            <div className="p-4 sm:p-5 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-3 text-xs text-red-800 shadow-xs">
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-extrabold text-sm text-red-900">
+                  Payment Failed or Cancelled{failedOrderRef ? ` (${failedOrderRef})` : ""}
+                </p>
+                <p className="font-medium text-red-700">
+                  {paymentFailureReason ||
+                    "Your online payment could not be completed. Your cart items are safe—please retry payment or choose Cash on Delivery."}
+                </p>
+              </div>
+            </div>
+          )}
           {/* 1. Customer Contact & Details */}
           <div className="bg-white p-6 rounded-3xl border border-[#74B487]/40 space-y-4 shadow-xs">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
@@ -373,12 +429,24 @@ export const Checkout: React.FC = () => {
             {isSubmitting ? (
               <>
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                Saving Order to Live Database...
+                {isCOD ? "Saving Order to Live Database..." : "Redirecting to PayU Secure Checkout..."}
               </>
+            ) : isCOD ? (
+              `Place COD Order (₹${grandTotal})`
             ) : (
-              `Place Order (₹${grandTotal})`
+              <>
+                <Lock className="w-4 h-4" />
+                <span>{`Pay ₹${grandTotal} Securely via PayU`}</span>
+              </>
             )}
           </button>
+
+          {!isCOD && (
+            <p className="text-[11px] text-center text-[#1F684B] font-semibold flex items-center justify-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-[#25D366]" />
+              <span>256-Bit Encrypted Checkout powered by PayU India (UPI, Cards, NetBanking)</span>
+            </p>
+          )}
         </form>
 
         {/* Order Summary Sidebar (5 cols) */}
