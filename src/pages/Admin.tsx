@@ -338,13 +338,15 @@ export const Admin: React.FC = () => {
   const [newProductStorage, setNewProductStorage] = useState("Store in a cool dry place away from direct sunlight.");
 
   // Tab 4: Nutritional Facts
-  const [newProductNutritionServing, setNewProductNutritionServing] = useState("Serving Size: 1 Sachet (5g)");
+  const [newProductNutritionServing, setNewProductNutritionServing] = useState("Per 100g");
   const [newProductNutritionNote, setNewProductNutritionNote] = useState("Approximate values based on 2000 kcal diet");
-  const [newProductEnergy, setNewProductEnergy] = useState("45 kcal");
-  const [newProductProtein, setNewProductProtein] = useState("1.2g");
-  const [newProductCarbs, setNewProductCarbs] = useState("9.4g");
-  const [newProductFiber, setNewProductFiber] = useState("1.8g");
-  const [newProductFat, setNewProductFat] = useState("0.2g");
+  const [newProductNutritionRows, setNewProductNutritionRows] = useState<[string, string, string][]>([
+    ["Energy", "45 kcal", "19%"],
+    ["Protein", "1.2g", "24%"],
+    ["Carbohydrates", "9.4g", "22%"],
+    ["Dietary Fiber", "1.8g", "28%"],
+    ["Total Fat", "0.2g", "6%"],
+  ]);
 
   // Tab 5: Preparation Ritual & Heritage Story
   const [newProductRitualLabel, setNewProductRitualLabel] = useState("Preparation Ritual");
@@ -1166,13 +1168,15 @@ export const Admin: React.FC = () => {
     setNewProductIngredients("");
     setNewProductAllergen("Contains no common allergens. 100% vegetarian.");
     setNewProductStorage("Store in a cool dry place away from direct sunlight.");
-    setNewProductNutritionServing("Serving Size: 1 Sachet (5g)");
+    setNewProductNutritionServing("Per 100g");
     setNewProductNutritionNote("Approximate values based on 2000 kcal diet");
-    setNewProductEnergy("45 kcal");
-    setNewProductProtein("1.2g");
-    setNewProductCarbs("9.4g");
-    setNewProductFiber("1.8g");
-    setNewProductFat("0.2g");
+    setNewProductNutritionRows([
+      ["Energy", "45 kcal", "19%"],
+      ["Protein", "1.2g", "24%"],
+      ["Carbohydrates", "9.4g", "22%"],
+      ["Dietary Fiber", "1.8g", "28%"],
+      ["Total Fat", "0.2g", "6%"],
+    ]);
     setNewProductRitualLabel("Preparation Ritual");
     setNewProductStep1Title("Pour & Measure");
     setNewProductStep1Detail("Empty 1 sachet or 1 teaspoon into a glass or bowl.");
@@ -1213,21 +1217,21 @@ export const Admin: React.FC = () => {
     setNewProductIngredients(prod.ingredients || "");
     setNewProductAllergen(prod.allergen || "");
     setNewProductStorage(prod.storage || "");
-    setNewProductNutritionServing(prod.nutrition?.serving || "");
+    setNewProductNutritionServing(prod.nutrition?.serving || "Per 100g");
     setNewProductNutritionNote(prod.nutrition?.note || "");
 
     const rows = prod.nutrition?.rows || [];
-    const energyRow = rows.find((r) => r[0]?.toLowerCase().includes("energy"));
-    const proteinRow = rows.find((r) => r[0]?.toLowerCase().includes("protein"));
-    const carbsRow = rows.find((r) => r[0]?.toLowerCase().includes("carb"));
-    const fiberRow = rows.find((r) => r[0]?.toLowerCase().includes("fiber") || r[0]?.toLowerCase().includes("fibre"));
-    const fatRow = rows.find((r) => r[0]?.toLowerCase().includes("fat"));
-
-    setNewProductEnergy(energyRow ? energyRow[1] : "45 kcal");
-    setNewProductProtein(proteinRow ? proteinRow[1] : "1.2g");
-    setNewProductCarbs(carbsRow ? carbsRow[1] : "9.4g");
-    setNewProductFiber(fiberRow ? fiberRow[1] : "1.8g");
-    setNewProductFat(fatRow ? fatRow[1] : "0.2g");
+    setNewProductNutritionRows(
+      rows.length > 0
+        ? rows.map((r) => [r[0] || "", r[1] || "", r[2] || "—"])
+        : [
+            ["Energy", "45 kcal", "19%"],
+            ["Protein", "1.2g", "24%"],
+            ["Carbohydrates", "9.4g", "22%"],
+            ["Dietary Fiber", "1.8g", "28%"],
+            ["Total Fat", "0.2g", "6%"],
+          ]
+    );
 
     setNewProductRitualLabel(prod.ritualLabel || "Preparation Ritual");
     setNewProductStep1Title(prod.ritual?.[0]?.title || "Pour & Measure");
@@ -1317,15 +1321,11 @@ export const Admin: React.FC = () => {
       ingredients: newProductIngredients.trim() || "100% Pure Natural Ingredients",
       storage: newProductStorage.trim() || "Store in a cool dry place away from direct sunlight.",
       nutrition: {
-        serving: newProductNutritionServing.trim(),
+        serving: newProductNutritionServing.trim() || "Per 100g",
         note: newProductNutritionNote.trim(),
-        rows: [
-          ["Energy", newProductEnergy, "19%"],
-          ["Protein", newProductProtein, "24%"],
-          ["Carbohydrates", newProductCarbs, "22%"],
-          ["Dietary Fiber", newProductFiber, "28%"],
-          ["Total Fat", newProductFat, "6%"],
-        ],
+        rows: newProductNutritionRows
+          .filter((r) => r[0].trim() || r[1].trim())
+          .map((r) => [r[0].trim(), r[1].trim(), r[2].trim() || "—"]),
       },
       claims: claimsArray.length > 0 ? claimsArray : ["100% Natural", "Zero Preservatives", "Pure Heritage"],
       ritual: [
@@ -3942,56 +3942,107 @@ export const Admin: React.FC = () => {
                   </div>
 
                   {/* Nutrition Breakdown Sub-Grid */}
-                  <div className="p-4 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/40 space-y-3">
-                    <h4 className="font-extrabold text-[#0E382E] uppercase text-[11px]">
-                      Nutritional Values Table (Per Serving)
-                    </h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="p-4 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/40 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-extrabold text-[#0E382E] uppercase text-[11px]">
+                        Nutritional Values & Serving Size
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => setNewProductNutritionRows((prev) => [...prev, ["", "", "—"]])}
+                        className="px-2.5 py-1 bg-[#0E382E] hover:bg-[#E67E22] text-white text-[10px] font-extrabold rounded-lg transition-colors inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3 h-3" /> Add Nutrient Row
+                      </button>
+                    </div>
+
+                    {/* Editable Serving Size & Nutrition Note */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] font-bold text-stone-600">Energy (kcal)</label>
+                        <label className="block text-[10px] font-bold text-[#0E382E] uppercase mb-1">
+                          Serving Size (e.g. Per 100g / 1 Sachet 5g) *
+                        </label>
                         <input
                           type="text"
-                          value={newProductEnergy}
-                          onChange={(e) => setNewProductEnergy(e.target.value)}
-                          className="w-full bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono font-bold"
+                          value={newProductNutritionServing}
+                          onChange={(e) => setNewProductNutritionServing(e.target.value)}
+                          placeholder="e.g. Per 100g or Serving Size: 1 Sachet (5g)"
+                          className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold text-xs"
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold text-stone-600">Protein (g)</label>
+                        <label className="block text-[10px] font-bold text-[#0E382E] uppercase mb-1">
+                          Nutrition Note / Pack Info
+                        </label>
                         <input
                           type="text"
-                          value={newProductProtein}
-                          onChange={(e) => setNewProductProtein(e.target.value)}
-                          className="w-full bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono font-bold"
+                          value={newProductNutritionNote}
+                          onChange={(e) => setNewProductNutritionNote(e.target.value)}
+                          placeholder="e.g. Pack Net Wt: 250g or 100% Natural"
+                          className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold text-xs"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600">Carbohydrates (g)</label>
-                        <input
-                          type="text"
-                          value={newProductCarbs}
-                          onChange={(e) => setNewProductCarbs(e.target.value)}
-                          className="w-full bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono font-bold"
-                        />
+                    </div>
+
+                    {/* Dynamic Nutrient Rows */}
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-12 gap-2 text-[10px] font-extrabold text-stone-500 uppercase px-1">
+                        <span className="col-span-5">Nutrient / Active</span>
+                        <span className="col-span-4">Value (e.g. 14.6g)</span>
+                        <span className="col-span-2">% RDA</span>
+                        <span className="col-span-1 text-right">Del</span>
                       </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600">Dietary Fiber (g)</label>
-                        <input
-                          type="text"
-                          value={newProductFiber}
-                          onChange={(e) => setNewProductFiber(e.target.value)}
-                          className="w-full bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono font-bold"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold text-stone-600">Total Fat (g)</label>
-                        <input
-                          type="text"
-                          value={newProductFat}
-                          onChange={(e) => setNewProductFat(e.target.value)}
-                          className="w-full bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono font-bold"
-                        />
-                      </div>
+
+                      {newProductNutritionRows.map((row, idx) => (
+                        <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            value={row[0]}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewProductNutritionRows((prev) =>
+                                prev.map((r, i) => (i === idx ? [val, r[1], r[2]] : r))
+                              );
+                            }}
+                            placeholder="Nutrient (e.g. Energy)"
+                            className="col-span-5 bg-white border border-[#74B487]/30 rounded-lg p-2 font-bold text-[#0E382E] text-xs"
+                          />
+                          <input
+                            type="text"
+                            value={row[1]}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewProductNutritionRows((prev) =>
+                                prev.map((r, i) => (i === idx ? [r[0], val, r[2]] : r))
+                              );
+                            }}
+                            placeholder="Value (e.g. 423 kcal)"
+                            className="col-span-4 bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono font-bold text-xs"
+                          />
+                          <input
+                            type="text"
+                            value={row[2]}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewProductNutritionRows((prev) =>
+                                prev.map((r, i) => (i === idx ? [r[0], r[1], val] : r))
+                              );
+                            }}
+                            placeholder="% (e.g. 19%)"
+                            className="col-span-2 bg-white border border-[#74B487]/30 rounded-lg p-2 font-mono text-xs text-center"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNewProductNutritionRows((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="col-span-1 p-1.5 text-red-500 hover:bg-red-50 rounded-lg flex items-center justify-center transition-colors"
+                            title="Remove nutrient row"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
