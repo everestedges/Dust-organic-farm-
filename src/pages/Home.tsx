@@ -30,57 +30,14 @@ import { useProductsStore } from "@/lib/products-store";
 import dustStandeeImg from "@/assets/dust-brand-usp-standee.webp";
 import ragiPoster from "@/assets/ragi-poster.webp";
 import ragiInfographic from "@/assets/ragi-infographic.webp";
-import aboutBannerFarmWaste from "@/assets/about-banner-farm-waste.webp";
-import aboutBannerLaddoo from "@/assets/about-banner-laddoo.webp";
-import almondCollage from "@/assets/almond-powder-collage.webp";
-import cashewCollage from "@/assets/cashew-powder-collage.webp";
 import { CustomerTestimonials } from "@/components/cinematic/CustomerTestimonials";
 import { UpcomingProductBanner } from "@/components/cinematic/UpcomingProductBanner";
 import { useTickerStore } from "@/lib/ticker-store";
-
-const homeHeroBanners = [
-  {
-    image: cashewCollage,
-    mobileImage: "/hero-cashew-mobile.webp",
-    alt: "DUST Premium Cashew Powder - Pure Cashew Goodness",
-    title: "DUST™ Premium Cashew Powder",
-    subtitle: "Pure Cashew Goodness | Everyday Nutrition",
-    price: "₹649",
-    tag: "NEW LAUNCH",
-    productIndex: 1,
-  },
-  {
-    image: aboutBannerLaddoo,
-    mobileImage: "/hero-laddoo-mobile.webp",
-    alt: "Warm Family Laddoo Mix - DUST Wholesome Goodness",
-    title: "Shahi Ragi & Dry Fruit Laddoo Mix",
-    subtitle: "Wholesome Laddoo Premix | Premium Nuts",
-    price: "₹229",
-    tag: "BEST SELLER",
-    productIndex: 3,
-  },
-  {
-    image: almondCollage,
-    mobileImage: "/hero-almond-mobile.webp",
-    alt: "DUST Almond Powder - Pure Almond Goodness",
-    title: "DUST™ Almond Powder",
-    subtitle: "Pure Almond Goodness | Everyday Nutrition",
-    price: "₹749",
-    tag: "PURE NUTRITION",
-    productIndex: 0,
-  },
-  {
-    image: aboutBannerFarmWaste,
-    mobileImage: "/hero-farm-mobile.webp",
-    alt: "From Farm Waste to Nourishing Goodness - DUST",
-    title: "From Farm Surplus to Superfoods",
-    subtitle: "100% Real Fruit & Pure Nutrition",
-    price: "₹299",
-    tag: "HERITAGE WELLNESS",
-    productIndex: 4,
-    hideOverlay: true,
-  },
-];
+import {
+  useHeroBannersStore,
+  DEFAULT_HERO_BANNERS,
+  resolveHeroBannerImage,
+} from "@/lib/hero-banners-store";
 
 export const Home: React.FC = () => {
   const navigate = useNavigate();
@@ -90,10 +47,15 @@ export const Home: React.FC = () => {
   const { addToCart, toggleWishlist, isInWishlist, setQuickViewProduct } =
     useCartStore();
   const { items: tickerItems, fetchTicker } = useTickerStore();
+  const { heroBanners: storedHeroBanners, fetchHeroBanners } = useHeroBannersStore();
+  const homeHeroBanners =
+    storedHeroBanners.length > 0 ? storedHeroBanners : DEFAULT_HERO_BANNERS;
+  const safeBannerIdx = activeHeroBannerIdx % homeHeroBanners.length;
 
   useEffect(() => {
     fetchTicker();
-  }, [fetchTicker]);
+    fetchHeroBanners(false);
+  }, [fetchTicker, fetchHeroBanners]);
 
   const handleBuyNow = (product: Product) => {
     addToCart(product, 1);
@@ -109,11 +71,12 @@ export const Home: React.FC = () => {
 
   // Auto-rotate hero banners every 2.8 seconds
   useEffect(() => {
+    if (homeHeroBanners.length <= 1) return;
     const bannerTimer = setInterval(() => {
       setActiveHeroBannerIdx((prev) => (prev + 1) % homeHeroBanners.length);
     }, 2800);
     return () => clearInterval(bannerTimer);
-  }, []);
+  }, [homeHeroBanners.length]);
 
   const heroProduct: Product = products[0] ?? {
     id: "ragi-laddoo-01",
@@ -181,33 +144,37 @@ export const Home: React.FC = () => {
       {/* 2. Full-Width Responsive Hero Banner Slider (Portrait 3:4 on Mobile, Landscape 3:2 on Desktop) */}
       <section className="relative w-full aspect-[3/4] sm:aspect-[4/5] md:aspect-[3/2] overflow-hidden select-none bg-black">
         {/* Sliding Full-Width & Full-Height Banner Images */}
-        {homeHeroBanners.map((banner, idx) => (
-          <div
-            key={idx}
-            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-              activeHeroBannerIdx === idx ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
-            }`}
-          >
-            <picture>
-              <source media="(max-width: 767px)" srcSet={banner.mobileImage} />
-              <img
-                src={banner.image}
-                alt={banner.alt}
-                fetchPriority={idx === 0 ? "high" : "low"}
-                loading={idx === 0 ? "eager" : "lazy"}
-                decoding="async"
-                className="w-full h-full object-cover object-center"
-              />
-            </picture>
-            {/* Cinematic Contrast Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/30" />
-          </div>
-        ))}
+        {homeHeroBanners.map((banner, idx) => {
+          const desktopSrc = resolveHeroBannerImage(banner.image_url);
+          const mobileSrc = resolveHeroBannerImage(banner.mobile_image_url) || desktopSrc;
+          return (
+            <div
+              key={banner.id || idx}
+              className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
+                safeBannerIdx === idx ? "opacity-100 z-10" : "opacity-0 z-0 pointer-events-none"
+              }`}
+            >
+              <picture>
+                <source media="(max-width: 767px)" srcSet={mobileSrc} />
+                <img
+                  src={desktopSrc}
+                  alt={banner.alt_text || banner.title || "DUST Homepage Banner"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                  className="w-full h-full object-cover object-center"
+                />
+              </picture>
+              {/* Cinematic Contrast Overlay */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/30" />
+            </div>
+          );
+        })}
 
-        {/* Steady Overlay Content (Hidden on slides with hideOverlay: true) */}
+        {/* Steady Overlay Content (Hidden on slides with hide_overlay: true) */}
         <div
           className={`absolute inset-0 z-20 flex flex-col items-center justify-end md:justify-center text-center px-4 sm:px-8 pb-8 sm:pb-10 md:pb-0 transition-all duration-700 ease-in-out ${
-            homeHeroBanners[activeHeroBannerIdx]?.hideOverlay
+            Boolean(homeHeroBanners[safeBannerIdx]?.hide_overlay)
               ? "opacity-0 pointer-events-none translate-y-3"
               : "opacity-100 pointer-events-auto translate-y-0"
           }`}

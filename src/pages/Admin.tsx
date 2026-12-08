@@ -45,6 +45,11 @@ import { useAdminAuthStore } from "@/lib/admin-auth-store";
 import { useTestimonialsStore, Testimonial } from "@/lib/testimonials-store";
 import { useProductsStore } from "@/lib/products-store";
 import { useUpcomingBannersStore, UpcomingBanner } from "@/lib/upcoming-banners-store";
+import {
+  useHeroBannersStore,
+  HeroBanner,
+  resolveHeroBannerImage,
+} from "@/lib/hero-banners-store";
 import { useTickerStore, DEFAULT_TICKER_ITEMS } from "@/lib/ticker-store";
 import { useCouponsStore, Coupon } from "@/lib/coupons-store";
 import { useCategoriesStore, Category, PackageVariant } from "@/lib/categories-store";
@@ -98,6 +103,32 @@ export const Admin: React.FC = () => {
   });
   const [isUploadingUpcomingImg, setIsUploadingUpcomingImg] = useState(false);
   const [isSavingUpcomingBanner, setIsSavingUpcomingBanner] = useState(false);
+
+  // State: Homepage Hero Banners Store (4+ Live Hero Slides)
+  const {
+    heroBanners,
+    fetchHeroBanners,
+    createHeroBanner,
+    updateHeroBanner,
+    deleteHeroBanner,
+    isLoading: isLoadingHeroBanners,
+  } = useHeroBannersStore();
+
+  const [isHeroBannerModalOpen, setIsHeroBannerModalOpen] = useState(false);
+  const [editingHeroBanner, setEditingHeroBanner] = useState<HeroBanner | null>(null);
+  const [heroBannerForm, setHeroBannerForm] = useState({
+    title: "",
+    subtitle: "",
+    image_url: "",
+    mobile_image_url: "",
+    alt_text: "",
+    hide_overlay: false,
+    display_order: 1,
+    is_active: true,
+  });
+  const [isUploadingHeroDesktopImg, setIsUploadingHeroDesktopImg] = useState(false);
+  const [isUploadingHeroMobileImg, setIsUploadingHeroMobileImg] = useState(false);
+  const [isSavingHeroBanner, setIsSavingHeroBanner] = useState(false);
 
   // State: Multicolor Marquee Ticker Bar Store
   const {
@@ -420,12 +451,6 @@ export const Admin: React.FC = () => {
   });
   const [isSavingCoupon, setIsSavingCoupon] = useState(false);
 
-  // State 4: Homepage Banners
-  const [banners, setBanners] = useState([
-    { id: 1, title: "Royal Paan Digestive Shot", subtitle: "Real Betel Leaf & Gulkand After-Meal Shot", cta: "Shop Digestives", status: "Active" },
-    { id: 2, title: "Shahi Ragi & Dry Fruit Laddoo Mix", subtitle: "Wholesome Laddoo Premix & Real Nuts - Zero Added Sugar", cta: "Explore Range", status: "Active" },
-  ]);
-
   // State 5: Customer Reviews Moderation
   const [reviews, setReviews] = useState([
     { id: 1, author: "Ananya Sharma", location: "Pune", rating: 5, comment: "Tastes exactly like royal paan after dinner!", product: "Paan Digestive Shot", status: "Approved" },
@@ -687,7 +712,8 @@ export const Admin: React.FC = () => {
       // 4. Fetch live products from MySQL
       fetchStoreProducts();
 
-      // 5. Fetch upcoming banners from MySQL
+      // 5. Fetch homepage hero banners & upcoming banners from MySQL
+      fetchHeroBanners(true);
       fetchUpcomingBanners(true);
 
       // 6. Fetch live customer reviews & video testimonials
@@ -1031,6 +1057,106 @@ export const Admin: React.FC = () => {
     setIsUploadingUpcomingImg(false);
     if (uploadedUrl) {
       setUpcomingForm((prev) => ({ ...prev, image_url: uploadedUrl }));
+    }
+    e.target.value = "";
+  };
+
+  // Homepage Hero Banners Modal & CRUD handlers
+  const openNewHeroBannerModal = () => {
+    setEditingHeroBanner(null);
+    setHeroBannerForm({
+      title: "",
+      subtitle: "",
+      image_url: "",
+      mobile_image_url: "",
+      alt_text: "",
+      hide_overlay: false,
+      display_order: heroBanners.length + 1,
+      is_active: true,
+    });
+    setIsHeroBannerModalOpen(true);
+  };
+
+  const openEditHeroBannerModal = (banner: HeroBanner) => {
+    setEditingHeroBanner(banner);
+    setHeroBannerForm({
+      title: banner.title || "",
+      subtitle: banner.subtitle || "",
+      image_url: banner.image_url || "",
+      mobile_image_url: banner.mobile_image_url || "",
+      alt_text: banner.alt_text || banner.title || "",
+      hide_overlay: Boolean(banner.hide_overlay),
+      display_order: banner.display_order ?? 1,
+      is_active: banner.is_active === undefined ? true : Boolean(banner.is_active),
+    });
+    setIsHeroBannerModalOpen(true);
+  };
+
+  const handleSaveHeroBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!heroBannerForm.image_url.trim()) {
+      alert("Please upload or provide a Desktop Banner Image.");
+      return;
+    }
+
+    setIsSavingHeroBanner(true);
+    try {
+      const payload = {
+        ...heroBannerForm,
+        title: heroBannerForm.title.trim() || `Hero Slide ${heroBannerForm.display_order || 1}`,
+        alt_text: heroBannerForm.alt_text.trim() || heroBannerForm.title.trim() || "DUST Homepage Banner",
+      };
+
+      if (editingHeroBanner) {
+        const ok = await updateHeroBanner(editingHeroBanner.id, payload);
+        if (ok) {
+          setIsHeroBannerModalOpen(false);
+        } else {
+          alert("Failed to update hero banner. Please check the server connection.");
+        }
+      } else {
+        const ok = await createHeroBanner(payload);
+        if (ok) {
+          setIsHeroBannerModalOpen(false);
+        } else {
+          alert("Failed to add hero banner. Please check the server connection.");
+        }
+      }
+    } finally {
+      setIsSavingHeroBanner(false);
+    }
+  };
+
+  const handleDeleteHeroBanner = async (id: number) => {
+    if (heroBanners.length <= 1) {
+      alert("At least 1 active homepage banner slide must remain.");
+      return;
+    }
+    if (window.confirm("Are you sure you want to delete this homepage hero slide?")) {
+      await deleteHeroBanner(id);
+    }
+  };
+
+  const handleHeroDesktopImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingHeroDesktopImg(true);
+    const uploadedUrl = await uploadImageFile(file);
+    setIsUploadingHeroDesktopImg(false);
+    if (uploadedUrl) {
+      setHeroBannerForm((prev) => ({ ...prev, image_url: uploadedUrl }));
+    }
+    e.target.value = "";
+  };
+
+  const handleHeroMobileImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingHeroMobileImg(true);
+    const uploadedUrl = await uploadImageFile(file);
+    setIsUploadingHeroMobileImg(false);
+    if (uploadedUrl) {
+      setHeroBannerForm((prev) => ({ ...prev, mobile_image_url: uploadedUrl }));
     }
     e.target.value = "";
   };
@@ -2705,28 +2831,119 @@ export const Admin: React.FC = () => {
 
         {/* Tab 8: Homepage Banner Management (#10) */}
         {activeTab === "banners" && (
-          <div className="bg-white p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-8">
-            <div>
-              <h3 className="text-xl font-extrabold text-[#0E382E]">Homepage Hero Slides & Banner Control</h3>
-              <p className="text-xs text-[#1F684B]">Update promotional hero banners and call-to-action buttons.</p>
+          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-8">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#74B487]/20 pb-5">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h3 className="text-xl font-extrabold text-[#0E382E]">Homepage Hero Slides & Banner Control</h3>
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#E8F1E9] text-[#0E382E] border border-[#74B487]/30">
+                    {heroBanners.length} Slides
+                  </span>
+                </div>
+                <p className="text-xs text-[#1F684B]">
+                  Replace or add the rotating Home page hero banner images (supports desktop 3:2 & optional mobile 3:4 images).
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fetchHeroBanners(true)}
+                  className="px-3.5 py-2.5 border border-[#74B487]/40 text-[#0E382E] hover:bg-[#E8F1E9] text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingHeroBanners ? "animate-spin" : ""}`} /> Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={openNewHeroBannerModal}
+                  className="px-4 py-2.5 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" /> Add Hero Slide
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-4">
-              {banners.map((ban) => (
-                <div key={ban.id} className="p-6 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 flex justify-between items-center">
-                  <div className="space-y-1">
-                    <span className="bg-[#0E382E] text-[#E67E22] text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase">
-                      Hero Slide #{ban.id}
-                    </span>
-                    <h4 className="text-base font-extrabold text-[#0E382E]">{ban.title}</h4>
-                    <p className="text-xs text-[#74B487]">{ban.subtitle}</p>
-                  </div>
-                  <button className="px-4 py-2 bg-[#0E382E] text-white text-xs font-extrabold rounded-xl hover:bg-[#E67E22]">
-                    Edit Banner
-                  </button>
-                </div>
-              ))}
-            </div>
+            {isLoadingHeroBanners && heroBanners.length === 0 ? (
+              <div className="py-10 text-center text-[#1F684B] flex flex-col items-center gap-2">
+                <Loader2 className="w-7 h-7 animate-spin text-[#E67E22]" />
+                <span className="text-xs font-semibold">Loading homepage hero slides...</span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {heroBanners.map((ban, idx) => {
+                  const desktopPreview = resolveHeroBannerImage(ban.image_url);
+                  const mobilePreview = resolveHeroBannerImage(ban.mobile_image_url);
+                  const isActive = ban.is_active === undefined ? true : Boolean(ban.is_active);
+                  return (
+                    <div
+                      key={ban.id}
+                      className="bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 overflow-hidden flex flex-col justify-between shadow-2xs"
+                    >
+                      <div className="relative w-full aspect-[3/2] bg-stone-900 overflow-hidden">
+                        {desktopPreview ? (
+                          <img
+                            src={desktopPreview}
+                            alt={ban.alt_text || ban.title}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-stone-400 text-xs">
+                            No Image
+                          </div>
+                        )}
+                        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                          <span className="bg-[#0E382E]/90 text-[#E67E22] text-[10px] font-black px-2.5 py-1 rounded-full uppercase backdrop-blur-xs">
+                            Slide #{idx + 1} (Order: {ban.display_order ?? idx + 1})
+                          </span>
+                          <span
+                            className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase ${
+                              isActive
+                                ? "bg-emerald-600/90 text-white"
+                                : "bg-stone-600/90 text-white"
+                            }`}
+                          >
+                            {isActive ? "Active" : "Hidden"}
+                          </span>
+                        </div>
+                        {mobilePreview && (
+                          <div className="absolute bottom-3 right-3 w-12 h-16 rounded-lg overflow-hidden border-2 border-white shadow-lg bg-black" title="Mobile Banner Preview">
+                            <img src={mobilePreview} alt="Mobile preview" className="w-full h-full object-cover" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div className="space-y-1 min-w-0">
+                          <h4 className="text-base font-extrabold text-[#0E382E] truncate">{ban.title}</h4>
+                          <p className="text-xs text-[#1F684B] truncate">{ban.subtitle || "Homepage hero carousel image"}</p>
+                          <p className="text-[10px] text-stone-500">
+                            {Boolean(ban.hide_overlay) ? "Overlay Text: Hidden" : "Overlay Text: Visible"} •{" "}
+                            {mobilePreview ? "Separate Mobile Image Set" : "Uses Desktop Image on Mobile"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditHeroBannerModal(ban)}
+                            className="px-4 py-2 bg-[#0E382E] text-white text-xs font-extrabold rounded-xl hover:bg-[#E67E22] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Replace / Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteHeroBanner(ban.id)}
+                            className="px-3 py-2 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-extrabold rounded-xl transition-colors cursor-pointer"
+                            title="Delete Hero Slide"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Multicolor Marquee Ticker Bar Section */}
             <div className="pt-8 border-t border-[#74B487]/30 space-y-5">
@@ -4659,6 +4876,220 @@ export const Admin: React.FC = () => {
                 Close Preview
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Homepage Hero Banner Modal */}
+      {isHeroBannerModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-[#74B487]/40 shadow-2xl space-y-6 my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#74B487]/20 pb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#E67E22] bg-[#E67E22]/15 px-2.5 py-0.5 rounded-full">
+                  {editingHeroBanner ? "Replace / Edit Slide" : "New Homepage Slide"}
+                </span>
+                <h3 className="text-xl font-extrabold text-[#0E382E] mt-1">
+                  {editingHeroBanner ? "Edit Homepage Hero Banner" : "Add Homepage Hero Banner"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsHeroBannerModalOpen(false)}
+                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveHeroBanner} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">
+                    Slide Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. DUST Premium Cashew Powder"
+                    value={heroBannerForm.title}
+                    onChange={(e) => setHeroBannerForm({ ...heroBannerForm, title: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-semibold focus:outline-none focus:border-[#0E382E]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">
+                    Subtitle / Notes
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Pure Cashew Goodness | Everyday Nutrition"
+                    value={heroBannerForm.subtitle}
+                    onChange={(e) => setHeroBannerForm({ ...heroBannerForm, subtitle: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-semibold focus:outline-none focus:border-[#0E382E]"
+                  />
+                </div>
+              </div>
+
+              {/* Desktop Banner Upload (Required) */}
+              <div className="space-y-3 p-4 bg-[#E8F1E9]/40 rounded-2xl border border-[#74B487]/40">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase">
+                    Desktop Hero Banner Image (3:2 Widescreen) *
+                  </label>
+                  <p className="text-[10.5px] text-stone-500 font-medium mt-0.5">
+                    Recommended: <strong>1800 × 1200 px (3:2 Landscape)</strong>. Stored permanently in MySQL.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <label className="flex-1 cursor-pointer bg-white border border-[#74B487]/60 hover:bg-[#E8F1E9] text-[#0E382E] px-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-2xs">
+                    <Upload className="w-4 h-4 text-[#E67E22]" />
+                    <span>
+                      {isUploadingHeroDesktopImg ? "Uploading Desktop Image..." : "Upload Desktop Image from Device"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleHeroDesktopImageUpload}
+                      disabled={isUploadingHeroDesktopImg}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">
+                    Or Paste Image URL / Path
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="/uploads/hero-banner.webp"
+                    value={heroBannerForm.image_url}
+                    onChange={(e) => setHeroBannerForm({ ...heroBannerForm, image_url: e.target.value })}
+                    className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono text-[11px]"
+                  />
+                </div>
+
+                {heroBannerForm.image_url && (
+                  <div className="rounded-xl overflow-hidden border border-[#74B487]/40 aspect-[3/2] bg-black">
+                    <img
+                      src={resolveHeroBannerImage(heroBannerForm.image_url)}
+                      alt="Desktop Banner Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Optional Mobile Banner Upload */}
+              <div className="space-y-3 p-4 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase">
+                    Mobile Hero Banner Image (Optional — Portrait 3:4)
+                  </label>
+                  <p className="text-[10.5px] text-stone-500 font-medium mt-0.5">
+                    Leave blank to automatically use the Desktop image on mobile screens too.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <label className="flex-1 cursor-pointer bg-white border border-[#74B487]/60 hover:bg-[#E8F1E9] text-[#0E382E] px-4 py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-2xs">
+                    <Upload className="w-4 h-4 text-[#E67E22]" />
+                    <span>
+                      {isUploadingHeroMobileImg ? "Uploading Mobile Image..." : "Upload Mobile Image (Optional)"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleHeroMobileImageUpload}
+                      disabled={isUploadingHeroMobileImg}
+                      className="hidden"
+                    />
+                  </label>
+                  {heroBannerForm.mobile_image_url && (
+                    <button
+                      type="button"
+                      onClick={() => setHeroBannerForm({ ...heroBannerForm, mobile_image_url: "" })}
+                      className="px-3 py-2.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-xl font-bold"
+                    >
+                      Clear Mobile Image
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Optional mobile URL (leave empty to use desktop image)"
+                  value={heroBannerForm.mobile_image_url}
+                  onChange={(e) => setHeroBannerForm({ ...heroBannerForm, mobile_image_url: e.target.value })}
+                  className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono text-[11px]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center pt-1">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">
+                    Slide Order
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={heroBannerForm.display_order}
+                    onChange={(e) =>
+                      setHeroBannerForm({ ...heroBannerForm, display_order: Number(e.target.value) || 1 })
+                    }
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#0E382E] pt-4">
+                  <input
+                    type="checkbox"
+                    checked={heroBannerForm.hide_overlay}
+                    onChange={(e) => setHeroBannerForm({ ...heroBannerForm, hide_overlay: e.target.checked })}
+                    className="w-4 h-4 accent-[#0E382E]"
+                  />
+                  <span>Hide Center Text Overlay</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#0E382E] pt-4">
+                  <input
+                    type="checkbox"
+                    checked={heroBannerForm.is_active}
+                    onChange={(e) => setHeroBannerForm({ ...heroBannerForm, is_active: e.target.checked })}
+                    className="w-4 h-4 accent-[#0E382E]"
+                  />
+                  <span>Active on Homepage</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#74B487]/20">
+                <button
+                  type="button"
+                  onClick={() => setIsHeroBannerModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-bold hover:bg-stone-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingHeroBanner || isUploadingHeroDesktopImg || isUploadingHeroMobileImg}
+                  className="px-6 py-2.5 rounded-xl bg-[#0E382E] hover:bg-[#E67E22] text-white font-black uppercase tracking-wider shadow-md inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  {isSavingHeroBanner ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" /> Save Hero Banner
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

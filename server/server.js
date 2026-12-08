@@ -85,6 +85,21 @@ async function initDatabaseTables() {
       )
     `).catch(() => {});
 
+    await query(`
+      CREATE TABLE IF NOT EXISTS hero_banners (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        subtitle VARCHAR(255) NULL,
+        image_url TEXT NOT NULL,
+        mobile_image_url TEXT NULL,
+        alt_text VARCHAR(255) NULL,
+        hide_overlay BOOLEAN DEFAULT FALSE,
+        display_order INT DEFAULT 0,
+        is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(() => {});
+
     // Site settings table (for editable ticker bar, store announcements, etc.)
     await query(`
       CREATE TABLE IF NOT EXISTS site_settings (
@@ -265,6 +280,19 @@ async function initDatabaseTables() {
           1,
           1
         )
+      `).catch(() => {});
+    }
+
+    // Seed 4 default Homepage Hero Slides if hero_banners table is empty
+    const existingHeroBanners = await query("SELECT COUNT(*) AS cnt FROM hero_banners").catch(() => [{ cnt: 0 }]);
+    if (existingHeroBanners && existingHeroBanners[0] && existingHeroBanners[0].cnt === 0) {
+      await query(`
+        INSERT INTO hero_banners (title, subtitle, image_url, mobile_image_url, alt_text, hide_overlay, display_order, is_active)
+        VALUES
+          ('DUST™ Premium Cashew Powder', 'Pure Cashew Goodness | Everyday Nutrition', 'preset:cashew', '/hero-cashew-mobile.webp', 'DUST Premium Cashew Powder - Pure Cashew Goodness', 0, 1, 1),
+          ('Shahi Ragi & Dry Fruit Laddoo Mix', 'Wholesome Laddoo Premix | Premium Nuts', 'preset:laddoo', '/hero-laddoo-mobile.webp', 'Warm Family Laddoo Mix - DUST Wholesome Goodness', 0, 2, 1),
+          ('DUST™ Almond Powder', 'Pure Almond Goodness | Everyday Nutrition', 'preset:almond', '/hero-almond-mobile.webp', 'DUST Almond Powder - Pure Almond Goodness', 0, 3, 1),
+          ('From Farm Surplus to Superfoods', '100% Real Fruit & Pure Nutrition', 'preset:farm', '/hero-farm-mobile.webp', 'From Farm Waste to Nourishing Goodness - DUST', 1, 4, 1)
       `).catch(() => {});
     }
 
@@ -2367,6 +2395,131 @@ app.delete("/api/upcoming-banners/:id", async (req, res) => {
     return res.json({ success: true, message: "Upcoming banner deleted successfully" });
   } catch (err) {
     console.error("❌ Delete upcoming banner error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------
+// HOMEPAGE HERO BANNERS ENDPOINTS
+// ---------------------------------------------------------------------
+app.get("/api/hero-banners", async (req, res) => {
+  try {
+    const showAll = req.query.all === "true";
+    const sql = showAll
+      ? "SELECT * FROM hero_banners ORDER BY display_order ASC, id ASC"
+      : "SELECT * FROM hero_banners WHERE is_active = 1 OR is_active IS NULL ORDER BY display_order ASC, id ASC";
+    const banners = await query(sql);
+    return res.json({ success: true, count: banners.length, banners });
+  } catch (err) {
+    console.error("❌ Fetch hero banners error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/hero-banners", async (req, res) => {
+  const {
+    title,
+    subtitle,
+    image_url,
+    mobile_image_url,
+    alt_text,
+    hide_overlay,
+    display_order,
+    is_active,
+  } = req.body;
+
+  if (!image_url || !String(image_url).trim()) {
+    return res.status(400).json({ success: false, message: "Desktop banner image is required" });
+  }
+
+  try {
+    const cleanTitle = (title && String(title).trim()) || "Homepage Hero Slide";
+    const result = await query(
+      `INSERT INTO hero_banners (title, subtitle, image_url, mobile_image_url, alt_text, hide_overlay, display_order, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        cleanTitle,
+        subtitle || "",
+        String(image_url).trim(),
+        mobile_image_url ? String(mobile_image_url).trim() : "",
+        alt_text || cleanTitle,
+        hide_overlay ? 1 : 0,
+        Number(display_order) || 0,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+      ]
+    );
+
+    console.log(`✨ [MySQL] Created hero banner id=${result.insertId} (${cleanTitle})`);
+    return res.json({
+      success: true,
+      message: "Hero banner created successfully",
+      bannerId: result.insertId,
+    });
+  } catch (err) {
+    console.error("❌ Create hero banner error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/api/hero-banners/:id", async (req, res) => {
+  const { id } = req.params;
+  const {
+    title,
+    subtitle,
+    image_url,
+    mobile_image_url,
+    alt_text,
+    hide_overlay,
+    display_order,
+    is_active,
+  } = req.body;
+
+  if (!image_url || !String(image_url).trim()) {
+    return res.status(400).json({ success: false, message: "Desktop banner image is required" });
+  }
+
+  try {
+    const cleanTitle = (title && String(title).trim()) || "Homepage Hero Slide";
+    await query(
+      `UPDATE hero_banners
+       SET title = ?,
+           subtitle = ?,
+           image_url = ?,
+           mobile_image_url = ?,
+           alt_text = ?,
+           hide_overlay = ?,
+           display_order = ?,
+           is_active = ?
+       WHERE id = ?`,
+      [
+        cleanTitle,
+        subtitle || "",
+        String(image_url).trim(),
+        mobile_image_url ? String(mobile_image_url).trim() : "",
+        alt_text || cleanTitle,
+        hide_overlay ? 1 : 0,
+        Number(display_order) || 0,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+        Number(id),
+      ]
+    );
+
+    console.log(`✏️ [MySQL] Updated hero banner id=${id} (${cleanTitle})`);
+    return res.json({ success: true, message: "Hero banner updated successfully" });
+  } catch (err) {
+    console.error("❌ Update hero banner error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete("/api/hero-banners/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await query("DELETE FROM hero_banners WHERE id = ?", [Number(id)]);
+    console.log(`🗑️ [MySQL] Deleted hero banner id=${id}`);
+    return res.json({ success: true, message: "Hero banner deleted successfully" });
+  } catch (err) {
+    console.error("❌ Delete hero banner error:", err);
     return res.status(500).json({ success: false, error: err.message });
   }
 });
