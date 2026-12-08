@@ -45,21 +45,27 @@ export const Navbar: React.FC = () => {
       <div className="fixed top-0 left-0 right-0 z-40 print:hidden">
         {/* Top Announcement Bar / Display Line */}
         <div
-          className={`transition-colors duration-300 py-1.5 sm:py-2 px-4 text-center text-xs tracking-wider flex items-center justify-center gap-2 sm:gap-3 ${
+          className={`relative transition-colors duration-300 py-1.5 sm:py-2 px-3 sm:px-6 md:px-12 lg:px-16 text-center text-xs tracking-wider flex items-center justify-between sm:justify-center gap-2 ${
             isTransparent
               ? "bg-black/35 backdrop-blur-xs text-[#F6F5F0] border-b border-white/10"
               : "bg-[#0E382E] text-[#F6F5F0] border-b border-[#E67E22]/30 shadow-xs"
           }`}
         >
-          <span className="text-[#E67E22] text-xs font-black">✦</span>
-          <span className="font-extrabold uppercase tracking-[0.16em] text-stone-200 text-[11px] sm:text-xs">
-            NOT MADE FOR EVERYONE
+          <span className="sm:absolute sm:left-6 md:left-12 lg:left-16 text-[9px] sm:text-[10px] font-bold tracking-[0.14em] uppercase text-[#fab683] whitespace-nowrap shrink-0">
+            Sita-Ram
           </span>
-          <span className="text-[#E67E22] font-black text-xs">•</span>
-          <span className="font-black uppercase tracking-[0.16em] text-[#E67E22] text-[11px] sm:text-xs">
-            MADE FOR THOSE WHO CHOOSE BETTER
-          </span>
-          <span className="text-[#E67E22] text-xs font-black">✦</span>
+
+          <div className="flex items-center justify-center gap-1.5 sm:gap-3 mx-auto sm:mx-0">
+            <span className="text-[#E67E22] text-[10px] sm:text-xs font-black">✦</span>
+            <span className="font-extrabold uppercase tracking-[0.08em] sm:tracking-[0.16em] text-stone-200 text-[9px] sm:text-xs">
+              NOT MADE FOR EVERYONE
+            </span>
+            <span className="text-[#E67E22] font-black text-[10px] sm:text-xs">•</span>
+            <span className="font-black uppercase tracking-[0.08em] sm:tracking-[0.16em] text-[#E67E22] text-[9px] sm:text-xs">
+              MADE FOR THOSE WHO CHOOSE BETTER
+            </span>
+            <span className="text-[#E67E22] text-[10px] sm:text-xs font-black">✦</span>
+          </div>
         </div>
 
         {/* Main Header / Navbar */}
