@@ -171,7 +171,7 @@ export const OrderTracking: React.FC = () => {
               {orderData.awb && (
                 <div className="flex flex-col gap-2 shrink-0 w-full sm:w-auto">
                   <a
-                    href={`https://shipfastt.in/track/${orderData.awb}`}
+                    href={orderData.trackingUrl || `https://shipfast.in/track/${orderData.awb}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-[#0E382E] hover:bg-[#E67E22] text-white rounded-xl text-xs font-bold transition-all shadow-sm"

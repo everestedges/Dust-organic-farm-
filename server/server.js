@@ -1661,7 +1661,7 @@ app.get("/api/orders/track", async (req, res) => {
         state: order.state,
         awb: awb || null,
         courierName: order.courier_name || "Velocity Express",
-        trackingUrl: awb ? `https://shipfastt.in/track/${awb}` : null,
+        trackingUrl: awb ? `https://shipfast.in/track/${awb}` : null,
         labelUrl: order.velocity_label_url || null,
         orderDate: order.created_at,
       },
