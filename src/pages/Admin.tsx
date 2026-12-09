@@ -1899,7 +1899,7 @@ export const Admin: React.FC = () => {
               </button>
             </div>
 
-            <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
+            <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-[#E8F1E9] text-[#0E382E] font-extrabold">
                   <tr>
@@ -2206,7 +2206,7 @@ export const Admin: React.FC = () => {
               </button>
             </div>
 
-            <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
+            <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-[#E8F1E9] text-[#0E382E] font-extrabold">
                   <tr>
@@ -2375,23 +2375,23 @@ export const Admin: React.FC = () => {
 
         {/* Tab 5: Order Fulfillment Hub (#6) */}
         {activeTab === "orders" && (
-          <div className="bg-white p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
+          <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
             <div>
               <h3 className="text-xl font-extrabold text-[#0E382E]">Order Fulfillment Hub</h3>
               <p className="text-xs text-[#1F684B]">Track order delivery stages and print tax invoices.</p>
             </div>
 
-            <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
+            <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-[#E8F1E9] text-[#0E382E] font-extrabold">
                   <tr>
-                    <th className="p-4">Order Ref</th>
-                    <th className="p-4">Customer</th>
-                    <th className="p-4">Total</th>
-                    <th className="p-4">Payment</th>
-                    <th className="p-4">Order Stage</th>
-                    <th className="p-4">Tracking AWB</th>
-                    <th className="p-4 text-right">Actions</th>
+                    <th className="p-3">Order Ref</th>
+                    <th className="p-3">Customer</th>
+                    <th className="p-3">Total</th>
+                    <th className="p-3">Payment</th>
+                    <th className="p-3">Order Stage</th>
+                    <th className="p-3">Tracking AWB</th>
+                    <th className="p-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#74B487]/20 text-[#1F684B]">
@@ -2404,21 +2404,21 @@ export const Admin: React.FC = () => {
                   ) : (
                     orders.map((order) => (
                       <tr key={order.id}>
-                        <td className="p-4 font-mono font-bold text-[#0E382E] whitespace-nowrap">
+                        <td className="p-3 font-mono font-bold text-[#0E382E] whitespace-nowrap">
                           {order.id}
                           <span className="block text-[10px] text-stone-500 font-sans font-normal">{order.date}</span>
                         </td>
-                        <td className="p-4">
+                        <td className="p-3 max-w-[220px]">
                           <p className="font-extrabold text-[#0E382E]">{order.customer}</p>
                           <p className="text-[11px] text-[#1F684B] font-mono">{order.phone}</p>
-                          <p className="text-[10px] text-[#74B487]">{order.email}</p>
+                          <p className="text-[10px] text-[#74B487] break-all">{order.email}</p>
                           {order.items && (
                             <p className="text-[10px] text-[#E67E22] font-semibold mt-1">🛒 {order.items}</p>
                           )}
                         </td>
-                        <td className="p-4 font-extrabold text-[#0E382E] whitespace-nowrap">₹{order.total}</td>
-                        <td className="p-4 font-bold text-[#25D366] whitespace-nowrap">{order.payment}</td>
-                        <td className="p-4">
+                        <td className="p-3 font-extrabold text-[#0E382E] whitespace-nowrap">₹{order.total}</td>
+                        <td className="p-3 font-bold text-[#25D366]">{order.payment}</td>
+                        <td className="p-3">
                           <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider ${
                             order.status === "Delivered"
                               ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
@@ -2433,7 +2433,7 @@ export const Admin: React.FC = () => {
                             {order.status}
                           </span>
                         </td>
-                        <td className="p-4">
+                        <td className="p-3">
                           {order.awb && order.awb !== "Pending Dispatch" ? (
                             <div className="space-y-1">
                               <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#0E382E]">
@@ -2466,7 +2466,7 @@ export const Admin: React.FC = () => {
                                 type="button"
                                 disabled={isShippingVelocity === order.id}
                                 onClick={() => handleShipWithVelocity(order.id)}
-                                className="px-2 py-1 bg-[#E67E22] hover:bg-[#d67018] text-white rounded text-[10px] font-extrabold inline-flex items-center gap-1 transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+                                className="px-2 py-1 bg-[#E67E22] hover:bg-[#d67018] text-white rounded text-[10px] font-extrabold inline-flex items-center gap-1 transition-all shadow-2xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
                               >
                                 <Truck className="w-3 h-3" />
                                 {isShippingVelocity === order.id ? "Shipping..." : "Ship via Velocity"}
@@ -2482,34 +2482,36 @@ export const Admin: React.FC = () => {
                             </div>
                           )}
                         </td>
-                        <td className="p-4 text-right space-x-2 whitespace-nowrap">
-                          <select
-                            value={order.status}
-                            onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
-                            className="bg-[#F6F5F0] border border-[#74B487]/40 rounded-lg p-1.5 text-[11px] font-extrabold text-[#0E382E] shadow-2xs"
-                          >
-                            <option value="Pending">Pending</option>
-                            <option value="Processing">Processing</option>
-                            <option value="Shipped">Shipped</option>
-                            <option value="Delivered">Delivered</option>
-                            <option value="Cancelled">Cancelled</option>
-                          </select>
+                        <td className="p-3 text-right">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <select
+                              value={order.status}
+                              onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
+                              className="bg-[#F6F5F0] border border-[#74B487]/40 rounded-lg p-1.5 text-[11px] font-extrabold text-[#0E382E] shadow-2xs"
+                            >
+                              <option value="Pending">Pending</option>
+                              <option value="Processing">Processing</option>
+                              <option value="Shipped">Shipped</option>
+                              <option value="Delivered">Delivered</option>
+                              <option value="Cancelled">Cancelled</option>
+                            </select>
 
-                          <Link
-                            to={`/order-confirmation?id=${order.id}`}
-                            className="px-2.5 py-1.5 bg-[#0E382E] text-white rounded-lg text-[10px] font-bold hover:bg-[#E67E22] transition-colors"
-                          >
-                            Invoice
-                          </Link>
+                            <Link
+                              to={`/order-confirmation?id=${order.id}`}
+                              className="px-2.5 py-1.5 bg-[#0E382E] text-white rounded-lg text-[10px] font-bold hover:bg-[#E67E22] transition-colors whitespace-nowrap"
+                            >
+                              Invoice
+                            </Link>
 
-                          <button
-                            onClick={() => handleDeleteOrder(order.id)}
-                            title="Delete Order"
-                            className="px-2 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Delete
-                          </button>
+                            <button
+                              onClick={() => handleDeleteOrder(order.id)}
+                              title="Delete Order"
+                              className="px-2 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Delete
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -2573,7 +2575,7 @@ export const Admin: React.FC = () => {
               </div>
             </div>
 
-            <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
+            <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-[#E8F1E9] text-[#0E382E] font-extrabold">
                   <tr>
@@ -2680,7 +2682,7 @@ export const Admin: React.FC = () => {
             </div>
 
             {/* Coupons Table */}
-            <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
+            <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-[#E8F1E9] text-[#0E382E] font-extrabold">
                   <tr>
@@ -3606,7 +3608,7 @@ export const Admin: React.FC = () => {
               )}
             </div>
 
-            <div className="border border-[#74B487]/30 rounded-2xl overflow-hidden text-xs">
+            <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
               <table className="w-full text-left">
                 <thead className="bg-[#E8F1E9] text-[#0E382E] font-extrabold">
                   <tr>
