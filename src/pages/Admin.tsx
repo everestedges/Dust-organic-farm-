@@ -660,9 +660,26 @@ export const Admin: React.FC = () => {
     } catch {}
   };
 
+  const markOrderAsRead = async (orderId: string | number) => {
+    setOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, isRead: true } : o))
+    );
+    try {
+      await fetch(`${API_BASE}/orders/${orderId}/read`, { method: "PUT" });
+    } catch {}
+  };
+
+  const markAllOrdersAsRead = async () => {
+    setOrders((prev) => prev.map((o) => ({ ...o, isRead: true })));
+    try {
+      await fetch(`${API_BASE}/orders/mark-all-read`, { method: "PUT" });
+    } catch {}
+  };
+
   const unreadCouponsCount = coupons.filter((c) => !seenCouponIds.includes(String(c.id))).length;
   const unreadBannersCount = upcomingBanners.filter((b) => !seenBannerIds.includes(String(b.id))).length;
   const unreadLeadsCount = distributorLeads.filter((l) => !l.isRead).length;
+  const unreadOrdersCount = orders.filter((o) => !o.isRead).length;
 
   const [isLoadingLive, setIsLoadingLive] = useState(false);
 
@@ -671,10 +688,8 @@ export const Admin: React.FC = () => {
       ? "/api"
       : "http://localhost:5000/api";
 
-  const fetchLiveDatabaseData = async () => {
-    setIsLoadingLive(true);
+  const fetchOrdersOnly = async () => {
     try {
-      // 1. Fetch live orders
       const ordersRes = await fetch(`${API_BASE}/orders`, { cache: "no-store" });
       if (ordersRes.ok) {
         const data = await ordersRes.json();
@@ -693,6 +708,7 @@ export const Admin: React.FC = () => {
               courier: o.courier_name || "",
               labelUrl: o.velocity_label_url || "",
               velocityStatus: o.velocity_status || "",
+              isRead: Boolean(o.is_read),
               date: o.created_at
                 ? new Date(o.created_at).toLocaleDateString("en-IN", {
                     day: "numeric",
@@ -704,6 +720,16 @@ export const Admin: React.FC = () => {
           );
         }
       }
+    } catch (err) {
+      console.warn("Could not poll live orders:", err);
+    }
+  };
+
+  const fetchLiveDatabaseData = async () => {
+    setIsLoadingLive(true);
+    try {
+      // 1. Fetch live orders
+      await fetchOrdersOnly();
 
       // 2. Fetch live registered customers
       const usersRes = await fetch(`${API_BASE}/users`, { cache: "no-store" });
@@ -788,6 +814,7 @@ export const Admin: React.FC = () => {
   useEffect(() => {
     fetchLiveDatabaseData();
     const reviewSyncTimer = setInterval(() => {
+      fetchOrdersOnly();
       fetchTestimonialsFromBackend();
     }, 15000);
     return () => clearInterval(reviewSyncTimer);
@@ -1734,6 +1761,7 @@ export const Admin: React.FC = () => {
 
   const handleShipWithVelocity = async (orderRef: string) => {
     setIsShippingVelocity(orderRef);
+    markOrderAsRead(orderRef);
     try {
       const res = await fetch(`${API_BASE}/orders/${orderRef}/ship-velocity`, {
         method: "POST",
@@ -1757,7 +1785,7 @@ export const Admin: React.FC = () => {
 
   const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
     setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+      prev.map((o) => (o.id === orderId ? { ...o, status: newStatus, isRead: true } : o))
     );
     try {
       await fetch(`${API_BASE}/orders/${orderId}/status`, {
@@ -1918,6 +1946,11 @@ export const Admin: React.FC = () => {
               }`}
           >
             <ShoppingBag className="w-4 h-4 text-[#E67E22]" /> Order Fulfillment
+            {unreadOrdersCount > 0 && (
+              <span className="ml-1 px-2 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white animate-pulse">
+                {unreadOrdersCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -2587,9 +2620,39 @@ export const Admin: React.FC = () => {
         {/* Tab 5: Order Fulfillment Hub (#6) */}
         {activeTab === "orders" && (
           <div className="bg-white p-4 sm:p-6 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
-            <div>
-              <h3 className="text-xl font-extrabold text-[#0E382E]">Order Fulfillment Hub</h3>
-              <p className="text-xs text-[#1F684B]">Track order delivery stages and print tax invoices.</p>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xl font-extrabold text-[#0E382E]">Order Fulfillment Hub</h3>
+                  {unreadOrdersCount > 0 && (
+                    <span className="px-2.5 py-0.5 text-[11px] font-black rounded-full bg-[#E67E22] text-white animate-pulse">
+                      {unreadOrdersCount} NEW
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#1F684B]">Track order delivery stages, print tax invoices, and mark new orders as read.</p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {unreadOrdersCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllOrdersAsRead}
+                    className="px-4 py-2 bg-[#E67E22]/10 hover:bg-[#E67E22]/20 text-[#E67E22] text-xs font-bold rounded-xl border border-[#E67E22]/30 transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                    title="Mark all new orders as seen and clear notification badge"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-[#E67E22]" />
+                    <span>Mark All Read ({unreadOrdersCount})</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={fetchOrdersOnly}
+                  className="px-3.5 py-2 border border-[#74B487]/40 text-[#0E382E] hover:bg-[#E8F1E9] text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh Orders
+                </button>
+              </div>
             </div>
 
             <div className="border border-[#74B487]/30 rounded-2xl overflow-x-auto text-xs">
@@ -2614,9 +2677,19 @@ export const Admin: React.FC = () => {
                     </tr>
                   ) : (
                     orders.map((order) => (
-                      <tr key={order.id}>
+                      <tr
+                        key={order.id}
+                        className={!order.isRead ? "bg-[#FFF8EB]/80 transition-colors" : "transition-colors"}
+                      >
                         <td className="p-3 font-mono font-bold text-[#0E382E] whitespace-nowrap">
-                          {order.id}
+                          <div className="flex items-center gap-1.5">
+                            <span>{order.id}</span>
+                            {!order.isRead && (
+                              <span className="px-1.5 py-0.5 text-[9px] font-black uppercase rounded bg-[#E67E22] text-white">
+                                NEW
+                              </span>
+                            )}
+                          </div>
                           <span className="block text-[10px] text-stone-500 font-sans font-normal">{order.date}</span>
                         </td>
                         <td className="p-3 max-w-[220px]">
@@ -2707,8 +2780,23 @@ export const Admin: React.FC = () => {
                               <option value="Cancelled">Cancelled</option>
                             </select>
 
+                            {!order.isRead && (
+                              <button
+                                type="button"
+                                onClick={() => markOrderAsRead(order.id)}
+                                title="Mark Order as Read"
+                                className="px-2 py-1.5 bg-[#E67E22] hover:bg-[#d67018] text-white rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Mark Read
+                              </button>
+                            )}
+
                             <Link
                               to={`/order-confirmation?id=${order.id}`}
+                              onClick={() => {
+                                if (!order.isRead) markOrderAsRead(order.id);
+                              }}
                               className="px-2.5 py-1.5 bg-[#0E382E] text-white rounded-lg text-[10px] font-bold hover:bg-[#E67E22] transition-colors whitespace-nowrap"
                             >
                               Invoice

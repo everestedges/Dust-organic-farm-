@@ -400,6 +400,12 @@ async function initDatabaseTables() {
     await query("ALTER TABLE orders ADD COLUMN payu_txnid VARCHAR(100) NULL").catch(() => {});
     await query("ALTER TABLE orders ADD COLUMN payu_mihpayid VARCHAR(100) NULL").catch(() => {});
     await query("ALTER TABLE orders ADD COLUMN payu_mode VARCHAR(50) NULL").catch(() => {});
+    const orderIsReadCol = await query("SHOW COLUMNS FROM orders LIKE 'is_read'").catch(() => []);
+    if (!Array.isArray(orderIsReadCol) || orderIsReadCol.length === 0) {
+      await query("ALTER TABLE orders ADD COLUMN is_read BOOLEAN DEFAULT FALSE").catch(() => {});
+      // Mark existing historical orders as read on initial migration; all new orders default to unread (FALSE)
+      await query("UPDATE orders SET is_read = 1").catch(() => {});
+    }
     await query("ALTER TABLE products ADD COLUMN data_json LONGTEXT NULL").catch(() => {});
     await query("ALTER TABLE products MODIFY COLUMN category_id INT UNSIGNED NULL").catch(() => {});
     // Purge legacy test duplicate products with numeric slugs (2, 3, 4, 5) and deleted test SKU Hairoil
@@ -1644,6 +1650,7 @@ app.get("/api/orders", async (req, res) => {
              o.shipping_address, o.city, o.state, o.pincode, o.subtotal_amount, o.total_amount,
              o.payment_method, o.payment_status, o.order_status, o.tracking_awb, o.created_at,
              o.velocity_awb, o.velocity_label_url, o.courier_name, o.velocity_status,
+             COALESCE(o.is_read, 0) as is_read,
              COALESCE(GROUP_CONCAT(CONCAT(oi.quantity, 'x ', oi.product_name) SEPARATOR ', '), '1x DUST Organic Blend') as items_summary
       FROM orders o
       LEFT JOIN order_items oi ON oi.order_id = o.id
@@ -1654,7 +1661,7 @@ app.get("/api/orders", async (req, res) => {
       params.push(email);
     }
     sql +=
-      " GROUP BY o.id, o.order_reference, o.customer_name, o.customer_email, o.customer_phone, o.shipping_address, o.city, o.state, o.pincode, o.subtotal_amount, o.total_amount, o.payment_method, o.payment_status, o.order_status, o.tracking_awb, o.created_at, o.velocity_awb, o.velocity_label_url, o.courier_name, o.velocity_status ORDER BY o.id DESC ";
+      " GROUP BY o.id, o.order_reference, o.customer_name, o.customer_email, o.customer_phone, o.shipping_address, o.city, o.state, o.pincode, o.subtotal_amount, o.total_amount, o.payment_method, o.payment_status, o.order_status, o.tracking_awb, o.created_at, o.velocity_awb, o.velocity_label_url, o.courier_name, o.velocity_status, o.is_read ORDER BY o.id DESC ";
 
     const orders = await query(sql, params);
     return res.json({ success: true, count: orders.length, orders });
@@ -1791,13 +1798,34 @@ app.get("/api/orders/track", async (req, res) => {
   }
 });
 
+// PUT /api/orders/mark-all-read - Mark all orders as read in Admin Fulfillment Hub
+app.put("/api/orders/mark-all-read", async (req, res) => {
+  try {
+    await query("UPDATE orders SET is_read = 1 WHERE is_read = 0 OR is_read IS NULL");
+    return res.json({ success: true, message: "All orders marked as read" });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// PUT /api/orders/:id/read - Mark single order as read when viewed/processed by admin
+app.put("/api/orders/:id/read", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await query("UPDATE orders SET is_read = 1 WHERE id = ? OR order_reference = ?", [id, id]);
+    return res.json({ success: true, message: "Order marked as read" });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // PUT /api/orders/:id/status - Update order status & AWB tracking
 app.put("/api/orders/:id/status", async (req, res) => {
   const { id } = req.params;
   const { status, awb } = req.body;
   try {
     await query(
-      "UPDATE orders SET order_status = ?, tracking_awb = COALESCE(?, tracking_awb) WHERE id = ? OR order_reference = ?",
+      "UPDATE orders SET order_status = ?, tracking_awb = COALESCE(?, tracking_awb), is_read = 1 WHERE id = ? OR order_reference = ?",
       [status, awb || null, id, id]
     );
     return res.json({ success: true, message: "Order status updated successfully" });
