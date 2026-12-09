@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Sparkles, Tag, ShoppingBag, CheckCircle2, Building2, BadgePercent, Truck, Store, Send } from "lucide-react";
 import { products, companyInfo } from "@/lib/data";
@@ -6,307 +6,243 @@ import laddooMix from "@/assets/laddooMix.webp";
 import ragiPouch from "@/assets/ragi-pouch.webp";
 import paanPouchStick from "@/assets/paan-pouch-stick.webp";
 import paanPouchBack from "@/assets/paan-pouch-back.webp";
-import comboAdBanner from "@/assets/dust-wellness-combo-advertisement.webp";
+import {
+  useCombosStore,
+  DEFAULT_COMBO_OFFERS,
+  resolveComboImage,
+  ComboOffer,
+} from "@/lib/combos-store";
+
+function renderPresetComboVisual(presetKey?: string) {
+  if (presetKey === "ragi-twin") {
+    return (
+      <div className="flex items-center justify-center gap-2 sm:gap-4 w-full h-full pt-4 relative group-hover:scale-105 transition-all duration-300">
+        <img
+          src={ragiPouch}
+          alt="Shahi Ragi & Dry Fruit Laddoo Mix 250g Pack 1"
+          className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-xl -rotate-6 -translate-x-3 sm:-translate-x-5 transition-all duration-300 group-hover:-translate-x-4 rounded-xl border border-[#74B487]/30 shadow-md"
+        />
+        <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0E382E] text-[#E67E22] font-black text-xs sm:text-sm flex items-center justify-center shadow-md shrink-0 z-20">
+          +
+        </span>
+        <img
+          src={ragiPouch}
+          alt="Shahi Ragi & Dry Fruit Laddoo Mix 250g Pack 2"
+          className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-xl rotate-6 translate-x-3 sm:translate-x-5 transition-all duration-300 group-hover:translate-x-4 rounded-xl border border-[#74B487]/30 shadow-md"
+        />
+      </div>
+    );
+  }
+  if (presetKey === "heritage-duo") {
+    return (
+      <div className="flex items-center justify-center gap-1.5 sm:gap-4 w-full h-full pt-4 max-w-full">
+        <img
+          src={laddooMix}
+          alt="Shahi Ragi & Dry Fruit Laddoo Mix"
+          className="h-28 sm:h-40 md:h-48 w-auto max-w-[55%] sm:max-w-none object-contain drop-shadow-xl -rotate-2 group-hover:rotate-0 group-hover:scale-105 transition-all duration-300 shrink-0"
+        />
+        <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#0E382E] text-[#E67E22] font-black text-xs sm:text-sm flex items-center justify-center shadow-md shrink-0 z-10">
+          +
+        </span>
+        <div className="relative flex items-center justify-center h-32 sm:h-44 md:h-52 shrink-0 group-hover:scale-105 transition-all duration-300">
+          <img
+            src={paanPouchBack}
+            alt="DUST Paan Digestive Shot Back Packaging"
+            className="h-26 sm:h-36 md:h-42 w-auto object-contain drop-shadow-md rotate-6 translate-x-2 sm:translate-x-3 opacity-75"
+          />
+          <img
+            src={paanPouchStick}
+            alt="DUST Paan Digestive Shot Official Sachet"
+            className="h-32 sm:h-44 md:h-52 w-auto object-contain drop-shadow-xl -rotate-3 z-10"
+          />
+        </div>
+      </div>
+    );
+  }
+  if (presetKey === "paan-monthly") {
+    return (
+      <div className="flex items-center justify-center w-full h-full pt-4 relative group-hover:scale-105 transition-all duration-300">
+        <img
+          src={paanPouchStick}
+          alt="DUST Paan Digestive Shot"
+          className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-lg -rotate-12 -translate-x-7 sm:-translate-x-12 translate-y-1 opacity-90 transition-all duration-300 group-hover:-translate-x-9"
+        />
+        <img
+          src={paanPouchStick}
+          alt="DUST Paan Digestive Shot Official Sachet"
+          className="h-34 sm:h-46 md:h-52 w-auto object-contain drop-shadow-2xl z-10 transition-all duration-300"
+        />
+        <img
+          src={paanPouchBack}
+          alt="DUST Paan Digestive Shot Back Details"
+          className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-lg rotate-12 translate-x-7 sm:translate-x-12 translate-y-1 opacity-90 transition-all duration-300 group-hover:translate-x-9"
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center justify-center w-full h-full text-[#74B487]">
+      <Sparkles className="w-10 h-10" />
+    </div>
+  );
+}
 
 export const Combos: React.FC = () => {
+  const { hero, combos, fetchHero, fetchCombos } = useCombosStore();
+
+  useEffect(() => {
+    fetchHero();
+    fetchCombos(false);
+  }, [fetchHero, fetchCombos]);
+
+  const heroBgSrc = resolveComboImage(hero.hero_image_url);
+  const adBannerSrc = resolveComboImage(hero.ad_banner_image_url);
+  const activeCombos: ComboOffer[] = combos.length > 0 ? combos : DEFAULT_COMBO_OFFERS;
+
   return (
     <div className="pt-32 pb-24 px-4 sm:px-8 md:px-12 lg:px-16 w-full min-h-screen bg-[#F6F5F0] text-[#0E382E]">
       {/* Hero Header */}
       <div className="relative rounded-3xl overflow-hidden border border-[#74B487]/40 bg-[#0E382E] text-white p-8 sm:p-12 mb-10 shadow-xl">
+        {heroBgSrc && (
+          <>
+            <img
+              src={heroBgSrc}
+              alt={hero.title}
+              className="absolute inset-0 w-full h-full object-cover object-center"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#0E382E]/90 via-[#0E382E]/75 to-[#0E382E]/45" />
+          </>
+        )}
         <div className="relative z-10 max-w-2xl space-y-4">
           <span className="text-xs uppercase tracking-[0.25em] text-[#E67E22] font-extrabold flex items-center gap-2">
-            <Sparkles className="w-4 h-4" /> BUNDLE & SAVE MORE
+            <Sparkles className="w-4 h-4" /> {hero.badge || "BUNDLE & SAVE MORE"}
           </span>
           <h1 className="text-4xl sm:text-6xl font-extrabold text-white">
-            Combos & Variety Boxes
+            {hero.title || "Combos & Variety Boxes"}
           </h1>
           <p className="text-sm text-[#E8F1E9] font-normal leading-relaxed">
-            Get the complete DUST taste experience. Multipacks, Digestive duos, and seasonal refreshment bundles at exclusive direct-to-consumer prices.
+            {hero.subtitle}
           </p>
         </div>
       </div>
 
       {/* Featured Promotional Advertisement Banner */}
-      <div className="mb-16">
-        <div className="relative w-full rounded-3xl overflow-hidden border-2 border-[#74B487]/50 shadow-2xl bg-[#0E382E] group">
-          <img
-            src={comboAdBanner}
-            alt="DUST Wellness Combo Advertisement — Digestive Care & Nutritious Snacking"
-            className="w-full h-auto object-contain block transition-transform duration-500 group-hover:scale-[1.01]"
-          />
+      {adBannerSrc && (
+        <div className="mb-16">
+          <div className="relative w-full rounded-3xl overflow-hidden border-2 border-[#74B487]/50 shadow-2xl bg-[#0E382E] group">
+            {hero.ad_banner_link ? (
+              <Link to={hero.ad_banner_link} className="block">
+                <img
+                  src={adBannerSrc}
+                  alt={hero.ad_banner_alt || "DUST Wellness Combo Advertisement"}
+                  className="w-full h-auto object-contain block transition-transform duration-500 group-hover:scale-[1.01]"
+                />
+              </Link>
+            ) : (
+              <img
+                src={adBannerSrc}
+                alt={hero.ad_banner_alt || "DUST Wellness Combo Advertisement"}
+                className="w-full h-auto object-contain block transition-transform duration-500 group-hover:scale-[1.01]"
+              />
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Featured Combo Deals */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
-        {/* Combo 1: Laddoo Premix Twin Pack 500g */}
-        <div className="bg-white rounded-3xl border border-[#74B487]/40 p-6 sm:p-8 flex flex-col justify-between shadow-md space-y-6 hover:shadow-xl hover:border-[#E67E22]/60 transition-all duration-300 group">
-          <div className="space-y-5">
-            {/* Combo Visual Showcase */}
-            <div className="relative w-full h-60 sm:h-72 rounded-2xl bg-gradient-to-br from-[#E8F1E9]/70 via-[#F6F5F0] to-[#E8F1E9]/40 border border-[#74B487]/30 overflow-hidden flex items-center justify-center p-4">
-              {/* Floating Badges */}
-              <div className="absolute top-3 left-3 z-10">
-                <span className="badge-orange text-[10px] uppercase font-extrabold tracking-widest px-3 py-1 rounded-full shadow-xs">
-                  SUPER SAVER TWIN PACK
-                </span>
-              </div>
-              <div className="absolute top-3 right-3 z-10">
-                <span className="text-xs font-black text-[#E67E22] bg-white border border-[#E67E22]/30 px-3 py-1 rounded-full shadow-xs">
-                  SAVE ₹60
-                </span>
-              </div>
-
-              {/* 2-Pack Laddoo Visual Arrangement */}
-              <div className="flex items-center justify-center gap-2 sm:gap-4 w-full h-full pt-4 relative group-hover:scale-105 transition-all duration-300">
-                <img
-                  src={ragiPouch}
-                  alt="Shahi Ragi & Dry Fruit Laddoo Mix 250g Pack 1"
-                  className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-xl -rotate-6 -translate-x-3 sm:-translate-x-5 transition-all duration-300 group-hover:-translate-x-4 rounded-xl border border-[#74B487]/30 shadow-md"
-                />
-                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0E382E] text-[#E67E22] font-black text-xs sm:text-sm flex items-center justify-center shadow-md shrink-0 z-20">
-                  +
-                </span>
-                <img
-                  src={ragiPouch}
-                  alt="Shahi Ragi & Dry Fruit Laddoo Mix 250g Pack 2"
-                  className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-xl rotate-6 translate-x-3 sm:translate-x-5 transition-all duration-300 group-hover:translate-x-4 rounded-xl border border-[#74B487]/30 shadow-md"
-                />
-              </div>
-
-              {/* Bottom Pack Tag */}
-              <div className="absolute bottom-2 left-0 right-0 flex justify-center">
-                <span className="text-[10px] uppercase tracking-widest font-black text-[#0E382E] bg-white/90 backdrop-blur-xs px-3 py-0.5 rounded-full border border-[#74B487]/40 shadow-2xs">
-                  500g Value Twin Pack (2× 250g)
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="text-2xl font-extrabold text-[#0E382E] leading-tight">
-                Shahi Ragi Laddoo Mix Twin Pack (500g)
-              </h2>
-
-              <p className="text-xs text-[#1F684B] leading-relaxed">
-                2× Shahi Ragi & Dry Fruit Laddoo Mix (250g each). Pure millet & nut laddoo premix with zero added sugar. Yields 20–24 nutritious home-made laddoos.
-              </p>
-            </div>
-
-            <ul className="space-y-2 text-xs text-[#0E382E] font-semibold pt-1">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>2× 250g Pure Millet & Nut Laddoo Mix (500g Total)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>Yields 20–24 Fresh Wholesome Laddoos</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>100% Wholesome Ingredients (Zero Added Sugar)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>Free Express Shipping Pan-India</span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="pt-4 border-t border-[#74B487]/30 flex items-center justify-between">
-            <div>
-              <span className="text-xs line-through text-stone-400 font-bold block">₹518</span>
-              <span className="text-3xl font-extrabold text-[#0E382E]">₹458</span>
-            </div>
-
-            <Link
-              to="/product/shahi-ragi-dry-fruit-laddoo-mix"
-              className="btn-dust-orange px-6 py-3 text-white font-extrabold text-xs uppercase tracking-wider rounded-full inline-flex items-center gap-2 shadow-md hover:scale-105 transition-all"
+        {activeCombos.map((combo) => {
+          const customImage = resolveComboImage(combo.image_url);
+          return (
+            <div
+              key={combo.id}
+              className="bg-white rounded-3xl border border-[#74B487]/40 p-6 sm:p-8 flex flex-col justify-between shadow-md space-y-6 hover:shadow-xl hover:border-[#E67E22]/60 transition-all duration-300 group"
             >
-              Order Combo <ArrowUpRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-        {/* Combo 1 */}
-        <div className="bg-white rounded-3xl border border-[#74B487]/40 p-6 sm:p-8 flex flex-col justify-between shadow-md space-y-6 hover:shadow-xl hover:border-[#E67E22]/60 transition-all duration-300 group">
-          <div className="space-y-5">
-            {/* Combo Visual Showcase */}
-            <div className="relative w-full h-60 sm:h-72 rounded-2xl bg-gradient-to-br from-[#E8F1E9]/70 via-[#F6F5F0] to-[#E8F1E9]/40 border border-[#74B487]/30 overflow-hidden flex items-center justify-center p-4">
-              {/* Floating Badges */}
-              <div className="absolute top-3 left-3 z-10">
-                <span className="badge-orange text-[10px] uppercase font-extrabold tracking-widest px-3 py-1 rounded-full shadow-xs">
-                  BEST SELLER COMBO
-                </span>
-              </div>
-              <div className="absolute top-3 right-3 z-10">
-                <span className="text-xs font-black text-[#E67E22] bg-white border border-[#E67E22]/30 px-3 py-1 rounded-full shadow-xs">
-                  SAVE ₹160
-                </span>
-              </div>
+              <div className="space-y-5">
+                {/* Combo Visual Showcase */}
+                <div className="relative w-full h-60 sm:h-72 rounded-2xl bg-gradient-to-br from-[#E8F1E9]/70 via-[#F6F5F0] to-[#E8F1E9]/40 border border-[#74B487]/30 overflow-hidden flex items-center justify-center p-4">
+                  {/* Floating Badges */}
+                  {combo.badge && (
+                    <div className="absolute top-3 left-3 z-10">
+                      <span className="badge-orange text-[10px] uppercase font-extrabold tracking-widest px-3 py-1 rounded-full shadow-xs">
+                        {combo.badge}
+                      </span>
+                    </div>
+                  )}
+                  {combo.savings_text && (
+                    <div className="absolute top-3 right-3 z-10">
+                      <span className="text-xs font-black text-[#E67E22] bg-white border border-[#E67E22]/30 px-3 py-1 rounded-full shadow-xs">
+                        {combo.savings_text}
+                      </span>
+                    </div>
+                  )}
 
-              {/* Duo Product Mockup Arrangement */}
-              <div className="flex items-center justify-center gap-1.5 sm:gap-4 w-full h-full pt-4 max-w-full">
-                <img
-                  src={laddooMix}
-                  alt="Shahi Ragi & Dry Fruit Laddoo Mix"
-                  className="h-28 sm:h-40 md:h-48 w-auto max-w-[55%] sm:max-w-none object-contain drop-shadow-xl -rotate-2 group-hover:rotate-0 group-hover:scale-105 transition-all duration-300 shrink-0"
-                />
-                <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#0E382E] text-[#E67E22] font-black text-xs sm:text-sm flex items-center justify-center shadow-md shrink-0 z-10">
-                  +
-                </span>
-                {/* Authentic Paan Pouch Duo (matching official client packaging) */}
-                <div className="relative flex items-center justify-center h-32 sm:h-44 md:h-52 shrink-0 group-hover:scale-105 transition-all duration-300">
-                  <img
-                    src={paanPouchBack}
-                    alt="DUST Paan Digestive Shot Back Packaging"
-                    className="h-26 sm:h-36 md:h-42 w-auto object-contain drop-shadow-md rotate-6 translate-x-2 sm:translate-x-3 opacity-75"
-                  />
-                  <img
-                    src={paanPouchStick}
-                    alt="DUST Paan Digestive Shot Official Sachet"
-                    className="h-32 sm:h-44 md:h-52 w-auto object-contain drop-shadow-xl -rotate-3 z-10"
-                  />
+                  {customImage ? (
+                    <img
+                      src={customImage}
+                      alt={combo.title}
+                      className="w-full h-full object-contain drop-shadow-lg transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    renderPresetComboVisual(combo.preset_key)
+                  )}
+
+                  {/* Bottom Pack Tag */}
+                  {combo.pack_tag && (
+                    <div className="absolute bottom-2 left-0 right-0 flex justify-center z-10">
+                      <span className="text-[10px] uppercase tracking-widest font-black text-[#0E382E] bg-white/90 backdrop-blur-xs px-3 py-0.5 rounded-full border border-[#74B487]/40 shadow-2xs">
+                        {combo.pack_tag}
+                      </span>
+                    </div>
+                  )}
                 </div>
+
+                <div className="space-y-2">
+                  <h2 className="text-2xl font-extrabold text-[#0E382E] leading-tight">
+                    {combo.title}
+                  </h2>
+
+                  {combo.description && (
+                    <p className="text-xs text-[#1F684B] leading-relaxed">
+                      {combo.description}
+                    </p>
+                  )}
+                </div>
+
+                {Array.isArray(combo.features) && combo.features.length > 0 && (
+                  <ul className="space-y-2 text-xs text-[#0E382E] font-semibold pt-1">
+                    {combo.features.map((feat, fIdx) => (
+                      <li key={fIdx} className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              {/* Bottom Pack Tag */}
-              <div className="absolute bottom-2 left-0 right-0 flex justify-center">
-                <span className="text-[10px] uppercase tracking-widest font-black text-[#0E382E] bg-white/90 backdrop-blur-xs px-3 py-0.5 rounded-full border border-[#74B487]/40 shadow-2xs">
-                  500g Laddoo Mix (2 Packs) + 20 Paan Sachets
-                </span>
+              <div className="pt-4 border-t border-[#74B487]/30 flex items-center justify-between">
+                <div>
+                  {combo.original_price > combo.offer_price && (
+                    <span className="text-xs line-through text-stone-400 font-bold block">
+                      ₹{combo.original_price}
+                    </span>
+                  )}
+                  <span className="text-3xl font-extrabold text-[#0E382E]">
+                    ₹{combo.offer_price}
+                  </span>
+                </div>
+
+                <Link
+                  to={combo.cta_link || "/shop"}
+                  className="btn-dust-orange px-6 py-3 text-white font-extrabold text-xs uppercase tracking-wider rounded-full inline-flex items-center gap-2 shadow-md hover:scale-105 transition-all"
+                >
+                  {combo.cta_text || "Order Combo"} <ArrowUpRight className="w-4 h-4" />
+                </Link>
               </div>
             </div>
-
-            <div className="space-y-2">
-              <h2 className="text-2xl font-extrabold text-[#0E382E] leading-tight">
-                The Royal Heritage & Superfood Pack
-              </h2>
-
-              <p className="text-xs text-[#1F684B] leading-relaxed">
-                2× Shahi Ragi & Dry Fruit Laddoo Mix (250g each = 500g) + 20 Paan Digestive Shot Sachets (Makes 40 Fresh Shots). The ideal combination of Wholesome Laddoo premix nutrition and royal post-meal digestive freshness.
-              </p>
-            </div>
-
-            <ul className="space-y-2 text-xs text-[#0E382E] font-semibold pt-1">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>2 Packets Laddoo Mix (250g + 250g = 500g Total)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>20 Royal Paan Digestive Sachets (Makes 40 Fresh Shots)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>Free Express Shipping Pan-India</span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="pt-4 border-t border-[#74B487]/30 flex items-center justify-between">
-            <div>
-              <span className="text-xs line-through text-stone-400 font-bold block">₹1218</span>
-              <span className="text-3xl font-extrabold text-[#0E382E]">₹1058</span>
-            </div>
-
-            <Link
-              to="/product/shahi-ragi-dry-fruit-laddoo-mix"
-              className="btn-dust-orange px-6 py-3 text-white font-extrabold text-xs uppercase tracking-wider rounded-full inline-flex items-center gap-2 shadow-md hover:scale-105 transition-all"
-            >
-              Order Combo <ArrowUpRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Combo 2 */}
-        <div className="bg-white rounded-3xl border border-[#74B487]/40 p-6 sm:p-8 flex flex-col justify-between shadow-md space-y-6 hover:shadow-xl hover:border-[#E67E22]/60 transition-all duration-300 group">
-          <div className="space-y-5">
-            {/* Combo Visual Showcase */}
-            <div className="relative w-full h-60 sm:h-72 rounded-2xl bg-gradient-to-br from-[#E8F1E9]/70 via-[#F6F5F0] to-[#E8F1E9]/40 border border-[#74B487]/30 overflow-hidden flex items-center justify-center p-4">
-              {/* Floating Badges */}
-              <div className="absolute top-3 left-3 z-10">
-                <span className="bg-[#0E382E] text-white text-[10px] uppercase font-extrabold tracking-widest px-3 py-1 rounded-full shadow-xs">
-                  MONTHLY RITUAL PACK
-                </span>
-              </div>
-              <div className="absolute top-3 right-3 z-10">
-                <span className="text-xs font-black text-[#E67E22] bg-white border border-[#E67E22]/30 px-3 py-1 rounded-full shadow-xs">
-                  SAVE ₹101
-                </span>
-              </div>
-
-              {/* 3-Pack Visual Arrangement */}
-              <div className="flex items-center justify-center w-full h-full pt-4 relative group-hover:scale-105 transition-all duration-300">
-                {/* Left Angled Official Pouch */}
-                <img
-                  src={paanPouchStick}
-                  alt="DUST Paan Digestive Shot"
-                  className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-lg -rotate-12 -translate-x-7 sm:-translate-x-12 translate-y-1 opacity-90 transition-all duration-300 group-hover:-translate-x-9"
-                />
-                {/* Center Upright Hero Pouch */}
-                <img
-                  src={paanPouchStick}
-                  alt="DUST Paan Digestive Shot Official Sachet"
-                  className="h-34 sm:h-46 md:h-52 w-auto object-contain drop-shadow-2xl z-10 transition-all duration-300"
-                />
-                {/* Right Angled Back Details Pouch */}
-                <img
-                  src={paanPouchBack}
-                  alt="DUST Paan Digestive Shot Back Details"
-                  className="h-28 sm:h-38 md:h-44 w-auto object-contain drop-shadow-lg rotate-12 translate-x-7 sm:translate-x-12 translate-y-1 opacity-90 transition-all duration-300 group-hover:translate-x-9"
-                />
-              </div>
-
-              {/* Bottom Pack Tag */}
-              <div className="absolute bottom-2 left-0 right-0 flex justify-center z-10">
-                <span className="text-[10px] uppercase tracking-widest font-black text-[#0E382E] bg-white/90 backdrop-blur-xs px-3 py-0.5 rounded-full border border-[#74B487]/40 shadow-2xs">
-                  30 Shots Monthly Combo • 3 Boxes
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h2 className="text-2xl font-extrabold text-[#0E382E] leading-tight">
-                30 Shots Monthly Combo
-              </h2>
-
-              <p className="text-xs text-[#1F684B] leading-relaxed">
-                Your complete 30-day post-dinner digestive ritual. 3 boxes (30 digestive shots) of authentic Banarasi betel leaf, rose gulkand, and prebiotic inulin fiber.
-              </p>
-            </div>
-
-            <ul className="space-y-2 text-xs text-[#0E382E] font-semibold pt-1">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>30 Royal Paan Digestive Shots (30-Day Ritual)</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>Enriched with Prebiotic Inulin Fiber</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>Zero Artificial Preservatives & 100% Vegetarian</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#E67E22] shrink-0" />
-                <span>Free Express Shipping Pan-India</span>
-              </li>
-            </ul>
-          </div>
-
-          <div className="pt-4 border-t border-[#74B487]/30 flex items-center justify-between">
-            <div>
-              <span className="text-xs line-through text-stone-400 font-bold block">₹900</span>
-              <span className="text-3xl font-extrabold text-[#0E382E]">₹799</span>
-            </div>
-
-            <Link
-              to="/product/paan-digestive-shot"
-              className="btn-dust-orange px-6 py-3 text-white font-extrabold text-xs uppercase tracking-wider rounded-full inline-flex items-center gap-2 shadow-md hover:scale-105 transition-all"
-            >
-              Order Combo <ArrowUpRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
+          );
+        })}
       </div>
 
       {/* Distributor & Dealership Lead Enquiry Section */}

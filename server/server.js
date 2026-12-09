@@ -109,6 +109,28 @@ async function initDatabaseTables() {
       )
     `).catch(() => {});
 
+    // Combos & Promotional Offers Cards table
+    await query(`
+      CREATE TABLE IF NOT EXISTS combo_offers (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        badge VARCHAR(100) DEFAULT 'COMBO OFFER',
+        savings_text VARCHAR(100) DEFAULT '',
+        pack_tag VARCHAR(255) DEFAULT '',
+        description TEXT NULL,
+        features TEXT NULL,
+        image_url TEXT NULL,
+        preset_key VARCHAR(50) NULL,
+        original_price DECIMAL(10,2) DEFAULT 0,
+        offer_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+        cta_text VARCHAR(100) DEFAULT 'Order Combo',
+        cta_link VARCHAR(255) DEFAULT '/shop',
+        display_order INT DEFAULT 0,
+        is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(() => {});
+
     // Customer Reviews & Video Testimonials table
     await query(`
       CREATE TABLE IF NOT EXISTS testimonials (
@@ -294,6 +316,76 @@ async function initDatabaseTables() {
           ('DUST™ Almond Powder', 'Pure Almond Goodness | Everyday Nutrition', 'preset:almond', '/hero-almond-mobile.webp', 'DUST Almond Powder - Pure Almond Goodness', 0, 3, 1),
           ('From Farm Surplus to Superfoods', '100% Real Fruit & Pure Nutrition', 'preset:farm', '/hero-farm-mobile.webp', 'From Farm Waste to Nourishing Goodness - DUST', 1, 4, 1)
       `).catch(() => {});
+    }
+
+    // Seed 3 default Combo Offers if combo_offers table is empty
+    const existingComboOffers = await query("SELECT COUNT(*) AS cnt FROM combo_offers").catch(() => [{ cnt: 0 }]);
+    if (existingComboOffers && existingComboOffers[0] && existingComboOffers[0].cnt === 0) {
+      await query(
+        `INSERT INTO combo_offers (title, badge, savings_text, pack_tag, description, features, image_url, preset_key, original_price, offer_price, cta_text, cta_link, display_order, is_active)
+         VALUES
+          (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?),
+          (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?),
+          (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          "Shahi Ragi Laddoo Mix Twin Pack (500g)",
+          "SUPER SAVER TWIN PACK",
+          "SAVE ₹60",
+          "500g Value Twin Pack (2× 250g)",
+          "2× Shahi Ragi & Dry Fruit Laddoo Mix (250g each). Pure millet & nut laddoo premix with zero added sugar. Yields 20–24 nutritious home-made laddoos.",
+          JSON.stringify([
+            "2× 250g Pure Millet & Nut Laddoo Mix (500g Total)",
+            "Yields 20–24 Fresh Wholesome Laddoos",
+            "100% Wholesome Ingredients (Zero Added Sugar)",
+            "Free Express Shipping Pan-India",
+          ]),
+          "",
+          "ragi-twin",
+          518,
+          458,
+          "Order Combo",
+          "/product/shahi-ragi-dry-fruit-laddoo-mix",
+          1,
+          1,
+          "The Royal Heritage & Superfood Pack",
+          "BEST SELLER COMBO",
+          "SAVE ₹160",
+          "500g Laddoo Mix (2 Packs) + 20 Paan Sachets",
+          "2× Shahi Ragi & Dry Fruit Laddoo Mix (250g each = 500g) + 20 Paan Digestive Shot Sachets (Makes 40 Fresh Shots). The ideal combination of Wholesome Laddoo premix nutrition and royal post-meal digestive freshness.",
+          JSON.stringify([
+            "2 Packets Laddoo Mix (250g + 250g = 500g Total)",
+            "20 Royal Paan Digestive Sachets (Makes 40 Fresh Shots)",
+            "Free Express Shipping Pan-India",
+          ]),
+          "",
+          "heritage-duo",
+          1218,
+          1058,
+          "Order Combo",
+          "/product/shahi-ragi-dry-fruit-laddoo-mix",
+          2,
+          1,
+          "30 Shots Monthly Combo",
+          "MONTHLY RITUAL PACK",
+          "SAVE ₹101",
+          "30 Shots Monthly Combo • 3 Boxes",
+          "Your complete 30-day post-dinner digestive ritual. 3 boxes (30 digestive shots) of authentic Banarasi betel leaf, rose gulkand, and prebiotic inulin fiber.",
+          JSON.stringify([
+            "30 Royal Paan Digestive Shots (30-Day Ritual)",
+            "Enriched with Prebiotic Inulin Fiber",
+            "Zero Artificial Preservatives & 100% Vegetarian",
+            "Free Express Shipping Pan-India",
+          ]),
+          "",
+          "paan-monthly",
+          900,
+          799,
+          "Order Combo",
+          "/product/paan-digestive-shot",
+          3,
+          1,
+        ]
+      ).catch(() => {});
     }
 
     await query("ALTER TABLE orders MODIFY COLUMN order_status VARCHAR(50) DEFAULT 'Pending'").catch(() => {});
@@ -2572,6 +2664,258 @@ app.post("/api/ticker", async (req, res) => {
     return res.json({ success: true, message: "Ticker content updated successfully" });
   } catch (err) {
     console.error("❌ Update ticker error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------
+// COMBOS PAGE HERO / OFFER BANNER & COMBO CARDS ENDPOINTS
+// ---------------------------------------------------------------------
+const DEFAULT_COMBOS_PAGE_HERO = {
+  badge: "BUNDLE & SAVE MORE",
+  title: "Combos & Variety Boxes",
+  subtitle:
+    "Get the complete DUST taste experience. Multipacks, Digestive duos, and seasonal refreshment bundles at exclusive direct-to-consumer prices.",
+  hero_image_url: "",
+  ad_banner_image_url: "preset:combo-ad",
+  ad_banner_alt: "DUST Wellness Combo Advertisement — Digestive Care & Nutritious Snacking",
+  ad_banner_link: "",
+};
+
+app.get("/api/combos-page/hero", async (req, res) => {
+  try {
+    const rows = await query(
+      "SELECT setting_value FROM site_settings WHERE setting_key = 'combos_page_hero' LIMIT 1"
+    ).catch(() => []);
+    if (Array.isArray(rows) && rows.length > 0 && rows[0].setting_value) {
+      try {
+        const parsed = JSON.parse(rows[0].setting_value);
+        return res.json({
+          success: true,
+          hero: { ...DEFAULT_COMBOS_PAGE_HERO, ...parsed },
+        });
+      } catch (e) {}
+    }
+    return res.json({ success: true, hero: DEFAULT_COMBOS_PAGE_HERO });
+  } catch (err) {
+    console.error("❌ Get combos hero error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/api/combos-page/hero", async (req, res) => {
+  try {
+    const payload = {
+      badge: req.body.badge !== undefined ? String(req.body.badge) : DEFAULT_COMBOS_PAGE_HERO.badge,
+      title: req.body.title !== undefined ? String(req.body.title) : DEFAULT_COMBOS_PAGE_HERO.title,
+      subtitle: req.body.subtitle !== undefined ? String(req.body.subtitle) : DEFAULT_COMBOS_PAGE_HERO.subtitle,
+      hero_image_url: req.body.hero_image_url !== undefined ? String(req.body.hero_image_url).trim() : "",
+      ad_banner_image_url:
+        req.body.ad_banner_image_url !== undefined
+          ? String(req.body.ad_banner_image_url).trim()
+          : DEFAULT_COMBOS_PAGE_HERO.ad_banner_image_url,
+      ad_banner_alt:
+        req.body.ad_banner_alt !== undefined
+          ? String(req.body.ad_banner_alt)
+          : DEFAULT_COMBOS_PAGE_HERO.ad_banner_alt,
+      ad_banner_link: req.body.ad_banner_link !== undefined ? String(req.body.ad_banner_link).trim() : "",
+    };
+
+    await query(
+      `INSERT INTO site_settings (setting_key, setting_value)
+       VALUES ('combos_page_hero', ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [JSON.stringify(payload)]
+    );
+
+    console.log("🎁 [MySQL] Updated Combos Page Hero & Offer Banner settings");
+    return res.json({ success: true, hero: payload });
+  } catch (err) {
+    console.error("❌ Update combos hero error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get("/api/combo-offers", async (req, res) => {
+  try {
+    const showAll = req.query.all === "true";
+    const sql = showAll
+      ? "SELECT * FROM combo_offers ORDER BY display_order ASC, id ASC"
+      : "SELECT * FROM combo_offers WHERE is_active = 1 OR is_active IS NULL ORDER BY display_order ASC, id ASC";
+    const rows = await query(sql);
+    const combos = rows.map((r) => {
+      let featuresList = [];
+      if (r.features) {
+        try {
+          const parsed = JSON.parse(r.features);
+          featuresList = Array.isArray(parsed) ? parsed : [String(parsed)];
+        } catch {
+          featuresList = String(r.features)
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+      }
+      return {
+        ...r,
+        features: featuresList,
+        original_price: Number(r.original_price) || 0,
+        offer_price: Number(r.offer_price) || 0,
+      };
+    });
+    return res.json({ success: true, count: combos.length, combos });
+  } catch (err) {
+    console.error("❌ Fetch combo offers error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/combo-offers", async (req, res) => {
+  const {
+    title,
+    badge,
+    savings_text,
+    pack_tag,
+    description,
+    features,
+    image_url,
+    preset_key,
+    original_price,
+    offer_price,
+    cta_text,
+    cta_link,
+    display_order,
+    is_active,
+  } = req.body;
+
+  if (!title || !String(title).trim()) {
+    return res.status(400).json({ success: false, message: "Combo / Offer title is required" });
+  }
+
+  try {
+    const featuresJson = Array.isArray(features)
+      ? JSON.stringify(features)
+      : JSON.stringify(
+          String(features || "")
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        );
+
+    const result = await query(
+      `INSERT INTO combo_offers (title, badge, savings_text, pack_tag, description, features, image_url, preset_key, original_price, offer_price, cta_text, cta_link, display_order, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        String(title).trim(),
+        badge || "COMBO OFFER",
+        savings_text || "",
+        pack_tag || "",
+        description || "",
+        featuresJson,
+        image_url ? String(image_url).trim() : "",
+        preset_key || "",
+        Number(original_price) || 0,
+        Number(offer_price) || 0,
+        cta_text || "Order Combo",
+        cta_link || "/shop",
+        Number(display_order) || 0,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+      ]
+    );
+
+    console.log(`🎁 [MySQL] Created combo offer id=${result.insertId} (${title})`);
+    return res.json({ success: true, comboId: result.insertId });
+  } catch (err) {
+    console.error("❌ Create combo offer error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/api/combo-offers/:id", async (req, res) => {
+  const { id } = req.params;
+  const {
+    title,
+    badge,
+    savings_text,
+    pack_tag,
+    description,
+    features,
+    image_url,
+    preset_key,
+    original_price,
+    offer_price,
+    cta_text,
+    cta_link,
+    display_order,
+    is_active,
+  } = req.body;
+
+  if (!title || !String(title).trim()) {
+    return res.status(400).json({ success: false, message: "Combo / Offer title is required" });
+  }
+
+  try {
+    const featuresJson = Array.isArray(features)
+      ? JSON.stringify(features)
+      : JSON.stringify(
+          String(features || "")
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        );
+
+    await query(
+      `UPDATE combo_offers
+       SET title = ?,
+           badge = ?,
+           savings_text = ?,
+           pack_tag = ?,
+           description = ?,
+           features = ?,
+           image_url = ?,
+           preset_key = ?,
+           original_price = ?,
+           offer_price = ?,
+           cta_text = ?,
+           cta_link = ?,
+           display_order = ?,
+           is_active = ?
+       WHERE id = ?`,
+      [
+        String(title).trim(),
+        badge || "COMBO OFFER",
+        savings_text || "",
+        pack_tag || "",
+        description || "",
+        featuresJson,
+        image_url ? String(image_url).trim() : "",
+        preset_key || "",
+        Number(original_price) || 0,
+        Number(offer_price) || 0,
+        cta_text || "Order Combo",
+        cta_link || "/shop",
+        Number(display_order) || 0,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+        Number(id),
+      ]
+    );
+
+    console.log(`✏️ [MySQL] Updated combo offer id=${id} (${title})`);
+    return res.json({ success: true, message: "Combo offer updated successfully" });
+  } catch (err) {
+    console.error("❌ Update combo offer error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete("/api/combo-offers/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await query("DELETE FROM combo_offers WHERE id = ?", [Number(id)]);
+    console.log(`🗑️ [MySQL] Deleted combo offer id=${id}`);
+    return res.json({ success: true, message: "Combo offer deleted successfully" });
+  } catch (err) {
+    console.error("❌ Delete combo offer error:", err);
     return res.status(500).json({ success: false, error: err.message });
   }
 });

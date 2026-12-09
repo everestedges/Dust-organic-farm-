@@ -53,6 +53,12 @@ import {
 import { useTickerStore, DEFAULT_TICKER_ITEMS } from "@/lib/ticker-store";
 import { useCouponsStore, Coupon } from "@/lib/coupons-store";
 import { useCategoriesStore, Category, PackageVariant } from "@/lib/categories-store";
+import {
+  useCombosStore,
+  ComboOffer,
+  CombosPageHero,
+  resolveComboImage,
+} from "@/lib/combos-store";
 
 export const Admin: React.FC = () => {
   const navigate = useNavigate();
@@ -72,6 +78,7 @@ export const Admin: React.FC = () => {
     | "customers"
     | "coupons"
     | "banners"
+    | "combos"
     | "upcoming-banners"
     | "reviews"
     | "content"
@@ -129,6 +136,50 @@ export const Admin: React.FC = () => {
   const [isUploadingHeroDesktopImg, setIsUploadingHeroDesktopImg] = useState(false);
   const [isUploadingHeroMobileImg, setIsUploadingHeroMobileImg] = useState(false);
   const [isSavingHeroBanner, setIsSavingHeroBanner] = useState(false);
+
+  // State: Combos & Offer Page Store
+  const {
+    hero: combosHero,
+    combos: comboOffers,
+    fetchHero: fetchCombosHero,
+    updateHero: updateCombosHero,
+    fetchCombos: fetchComboOffers,
+    createCombo: createComboOffer,
+    updateCombo: updateComboOffer,
+    deleteCombo: deleteComboOffer,
+    isLoading: isLoadingComboOffers,
+  } = useCombosStore();
+
+  const [combosHeroForm, setCombosHeroForm] = useState<CombosPageHero>(combosHero);
+  const [isUploadingCombosHeroBg, setIsUploadingCombosHeroBg] = useState(false);
+  const [isUploadingCombosAdBanner, setIsUploadingCombosAdBanner] = useState(false);
+  const [isSavingCombosHero, setIsSavingCombosHero] = useState(false);
+  const [combosHeroSaveSuccess, setCombosHeroSaveSuccess] = useState(false);
+
+  useEffect(() => {
+    setCombosHeroForm(combosHero);
+  }, [combosHero]);
+
+  const [isComboOfferModalOpen, setIsComboOfferModalOpen] = useState(false);
+  const [editingComboOffer, setEditingComboOffer] = useState<ComboOffer | null>(null);
+  const [comboOfferForm, setComboOfferForm] = useState({
+    title: "",
+    badge: "COMBO OFFER",
+    savings_text: "SAVE ₹100",
+    pack_tag: "",
+    description: "",
+    featuresText: "",
+    image_url: "",
+    preset_key: "",
+    original_price: 0,
+    offer_price: 0,
+    cta_text: "Order Combo",
+    cta_link: "/shop",
+    display_order: 1,
+    is_active: true,
+  });
+  const [isUploadingComboOfferImg, setIsUploadingComboOfferImg] = useState(false);
+  const [isSavingComboOffer, setIsSavingComboOffer] = useState(false);
 
   // State: Multicolor Marquee Ticker Bar Store
   const {
@@ -712,8 +763,10 @@ export const Admin: React.FC = () => {
       // 4. Fetch live products from MySQL
       fetchStoreProducts();
 
-      // 5. Fetch homepage hero banners & upcoming banners from MySQL
+      // 5. Fetch homepage hero banners, combos page & upcoming banners from MySQL
       fetchHeroBanners(true);
+      fetchCombosHero();
+      fetchComboOffers(true);
       fetchUpcomingBanners(true);
 
       // 6. Fetch live customer reviews & video testimonials
@@ -1159,6 +1212,154 @@ export const Admin: React.FC = () => {
       setHeroBannerForm((prev) => ({ ...prev, mobile_image_url: uploadedUrl }));
     }
     e.target.value = "";
+  };
+
+  // Combos Page Hero & Offer Banner Handlers
+  const handleUploadCombosHeroBgImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingCombosHeroBg(true);
+    const uploadedUrl = await uploadImageFile(file);
+    setIsUploadingCombosHeroBg(false);
+    if (uploadedUrl) {
+      setCombosHeroForm((prev) => ({ ...prev, hero_image_url: uploadedUrl }));
+    }
+    e.target.value = "";
+  };
+
+  const handleUploadCombosAdBannerImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingCombosAdBanner(true);
+    const uploadedUrl = await uploadImageFile(file);
+    setIsUploadingCombosAdBanner(false);
+    if (uploadedUrl) {
+      setCombosHeroForm((prev) => ({ ...prev, ad_banner_image_url: uploadedUrl }));
+    }
+    e.target.value = "";
+  };
+
+  const handleSaveCombosHero = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingCombosHero(true);
+    setCombosHeroSaveSuccess(false);
+    const ok = await updateCombosHero(combosHeroForm);
+    setIsSavingCombosHero(false);
+    if (ok) {
+      setCombosHeroSaveSuccess(true);
+      setTimeout(() => setCombosHeroSaveSuccess(false), 3000);
+    } else {
+      alert("Failed to update Combos & Offer page hero settings.");
+    }
+  };
+
+  const openNewComboOfferModal = () => {
+    setEditingComboOffer(null);
+    setComboOfferForm({
+      title: "",
+      badge: "SPECIAL COMBO OFFER",
+      savings_text: "SAVE ₹100",
+      pack_tag: "",
+      description: "",
+      featuresText: "Free Express Shipping Pan-India\n100% Natural Ingredients",
+      image_url: "",
+      preset_key: "",
+      original_price: 599,
+      offer_price: 499,
+      cta_text: "Order Combo",
+      cta_link: "/shop",
+      display_order: comboOffers.length + 1,
+      is_active: true,
+    });
+    setIsComboOfferModalOpen(true);
+  };
+
+  const openEditComboOfferModal = (combo: ComboOffer) => {
+    setEditingComboOffer(combo);
+    setComboOfferForm({
+      title: combo.title || "",
+      badge: combo.badge || "COMBO OFFER",
+      savings_text: combo.savings_text || "",
+      pack_tag: combo.pack_tag || "",
+      description: combo.description || "",
+      featuresText: Array.isArray(combo.features) ? combo.features.join("\n") : "",
+      image_url: combo.image_url || "",
+      preset_key: combo.preset_key || "",
+      original_price: Number(combo.original_price) || 0,
+      offer_price: Number(combo.offer_price) || 0,
+      cta_text: combo.cta_text || "Order Combo",
+      cta_link: combo.cta_link || "/shop",
+      display_order: combo.display_order ?? 1,
+      is_active: combo.is_active === undefined ? true : Boolean(combo.is_active),
+    });
+    setIsComboOfferModalOpen(true);
+  };
+
+  const handleUploadComboOfferImg = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingComboOfferImg(true);
+    const uploadedUrl = await uploadImageFile(file);
+    setIsUploadingComboOfferImg(false);
+    if (uploadedUrl) {
+      setComboOfferForm((prev) => ({ ...prev, image_url: uploadedUrl }));
+    }
+    e.target.value = "";
+  };
+
+  const handleSaveComboOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!comboOfferForm.title.trim()) {
+      alert("Please enter a combo / offer title.");
+      return;
+    }
+
+    setIsSavingComboOffer(true);
+    try {
+      const payload = {
+        title: comboOfferForm.title.trim(),
+        badge: comboOfferForm.badge.trim() || "COMBO OFFER",
+        savings_text: comboOfferForm.savings_text.trim(),
+        pack_tag: comboOfferForm.pack_tag.trim(),
+        description: comboOfferForm.description.trim(),
+        features: comboOfferForm.featuresText
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean),
+        image_url: comboOfferForm.image_url.trim(),
+        preset_key: comboOfferForm.preset_key,
+        original_price: Number(comboOfferForm.original_price) || 0,
+        offer_price: Number(comboOfferForm.offer_price) || 0,
+        cta_text: comboOfferForm.cta_text.trim() || "Order Combo",
+        cta_link: comboOfferForm.cta_link.trim() || "/shop",
+        display_order: Number(comboOfferForm.display_order) || 1,
+        is_active: comboOfferForm.is_active,
+      };
+
+      if (editingComboOffer) {
+        const ok = await updateComboOffer(editingComboOffer.id, payload);
+        if (ok) {
+          setIsComboOfferModalOpen(false);
+        } else {
+          alert("Failed to update combo offer.");
+        }
+      } else {
+        const ok = await createComboOffer(payload);
+        if (ok) {
+          setIsComboOfferModalOpen(false);
+        } else {
+          alert("Failed to create combo offer.");
+        }
+      }
+    } finally {
+      setIsSavingComboOffer(false);
+    }
+  };
+
+  const handleDeleteComboOffer = async (id: number) => {
+    if (window.confirm("Are you sure you want to delete this combo / offer card?")) {
+      await deleteComboOffer(id);
+    }
   };
 
   // Coupons & Offers Modal & CRUD Handlers
@@ -1752,6 +1953,16 @@ export const Admin: React.FC = () => {
               }`}
           >
             <ImageIcon className="w-4 h-4 text-[#E67E22]" /> Homepage Banners
+          </button>
+
+          <button
+            onClick={() => setActiveTab("combos")}
+            className={`px-5 py-2.5 rounded-full font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-all ${activeTab === "combos"
+              ? "bg-[#0E382E] text-white shadow-md"
+              : "bg-white text-[#0E382E] hover:bg-[#E8F1E9]"
+              }`}
+          >
+            <Package className="w-4 h-4 text-[#E67E22]" /> Combos & Offer Images
           </button>
 
           <button
@@ -3036,6 +3247,317 @@ export const Admin: React.FC = () => {
                   )}
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 8.05: Combos & Offer Page Hero Banner + Combo Card Images */}
+        {activeTab === "combos" && (
+          <div className="space-y-8">
+            {/* Section 1: Combos Page Hero Header & Promotional Offer Banner */}
+            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#74B487]/20 pb-5">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E67E22]/15 text-[#E67E22] text-[11px] font-black uppercase tracking-wider mb-1">
+                    <ImageIcon className="w-3.5 h-3.5" /> /combos Page Hero & Offer Banner
+                  </span>
+                  <h3 className="text-xl font-extrabold text-[#0E382E]">
+                    Combos Page Hero Image & Promotional Offer Banner
+                  </h3>
+                  <p className="text-xs text-[#1F684B] mt-0.5">
+                    Attach or replace the top Hero background image and the full-width Offer Advertisement banner on the Combos page.
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveCombosHero} className="space-y-6 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Left: Hero Header Image + Texts */}
+                  <div className="space-y-4 p-5 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30">
+                    <h4 className="text-sm font-extrabold text-[#0E382E] uppercase tracking-wider">
+                      1. Top Hero Header & Background Image
+                    </h4>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-[#0E382E] uppercase mb-1">Badge Text</label>
+                        <input
+                          type="text"
+                          value={combosHeroForm.badge}
+                          onChange={(e) => setCombosHeroForm({ ...combosHeroForm, badge: e.target.value })}
+                          className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-[#0E382E] uppercase mb-1">Hero Heading</label>
+                        <input
+                          type="text"
+                          value={combosHeroForm.title}
+                          onChange={(e) => setCombosHeroForm({ ...combosHeroForm, title: e.target.value })}
+                          className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-[#0E382E] uppercase mb-1">Hero Description</label>
+                      <textarea
+                        rows={2}
+                        value={combosHeroForm.subtitle}
+                        onChange={(e) => setCombosHeroForm({ ...combosHeroForm, subtitle: e.target.value })}
+                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                      />
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      <label className="block font-bold text-[#0E382E] uppercase">
+                        Hero Header Background Image (Optional)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="cursor-pointer bg-white border border-[#74B487]/60 hover:bg-[#E8F1E9] text-[#0E382E] px-4 py-2.5 rounded-xl font-bold inline-flex items-center gap-2 transition-all shadow-2xs">
+                          <Upload className="w-4 h-4 text-[#E67E22]" />
+                          <span>{isUploadingCombosHeroBg ? "Uploading..." : "Upload Hero Image"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleUploadCombosHeroBgImage}
+                            disabled={isUploadingCombosHeroBg}
+                            className="hidden"
+                          />
+                        </label>
+                        {combosHeroForm.hero_image_url && (
+                          <button
+                            type="button"
+                            onClick={() => setCombosHeroForm({ ...combosHeroForm, hero_image_url: "" })}
+                            className="px-3 py-2.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-xl font-bold"
+                          >
+                            Remove Image
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Optional URL (leave blank for solid forest green hero)"
+                        value={combosHeroForm.hero_image_url}
+                        onChange={(e) => setCombosHeroForm({ ...combosHeroForm, hero_image_url: e.target.value })}
+                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono text-[11px]"
+                      />
+                      {combosHeroForm.hero_image_url && (
+                        <div className="rounded-xl overflow-hidden border border-[#74B487]/40 aspect-[16/5] bg-[#0E382E]">
+                          <img
+                            src={resolveComboImage(combosHeroForm.hero_image_url)}
+                            alt="Combos Hero Background Preview"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right: Featured Promotional Offer Advertisement Banner */}
+                  <div className="space-y-4 p-5 bg-[#E8F1E9]/40 rounded-2xl border border-[#74B487]/40">
+                    <h4 className="text-sm font-extrabold text-[#0E382E] uppercase tracking-wider">
+                      2. Featured Offer & Combo Advertisement Banner
+                    </h4>
+
+                    <div className="space-y-2">
+                      <label className="block font-bold text-[#0E382E] uppercase">
+                        Offer Banner Image *
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="cursor-pointer bg-white border border-[#74B487]/60 hover:bg-[#E8F1E9] text-[#0E382E] px-4 py-2.5 rounded-xl font-bold inline-flex items-center gap-2 transition-all shadow-2xs">
+                          <Upload className="w-4 h-4 text-[#E67E22]" />
+                          <span>{isUploadingCombosAdBanner ? "Uploading Banner..." : "Upload / Replace Offer Banner"}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleUploadCombosAdBannerImage}
+                            disabled={isUploadingCombosAdBanner}
+                            className="hidden"
+                          />
+                        </label>
+                        {combosHeroForm.ad_banner_image_url && (
+                          <button
+                            type="button"
+                            onClick={() => setCombosHeroForm({ ...combosHeroForm, ad_banner_image_url: "" })}
+                            className="px-3 py-2.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-xl font-bold"
+                          >
+                            Hide Banner
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="/uploads/combo-offer-banner.webp (or preset:combo-ad)"
+                        value={combosHeroForm.ad_banner_image_url}
+                        onChange={(e) => setCombosHeroForm({ ...combosHeroForm, ad_banner_image_url: e.target.value })}
+                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono text-[11px]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-[#0E382E] uppercase mb-1">Banner Alt Text</label>
+                        <input
+                          type="text"
+                          value={combosHeroForm.ad_banner_alt}
+                          onChange={(e) => setCombosHeroForm({ ...combosHeroForm, ad_banner_alt: e.target.value })}
+                          className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-[#0E382E] uppercase mb-1">Click Link (Optional)</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. /shop or /product/..."
+                          value={combosHeroForm.ad_banner_link}
+                          onChange={(e) => setCombosHeroForm({ ...combosHeroForm, ad_banner_link: e.target.value })}
+                          className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    {combosHeroForm.ad_banner_image_url && (
+                      <div className="rounded-xl overflow-hidden border border-[#74B487]/40 bg-[#0E382E]">
+                        <img
+                          src={resolveComboImage(combosHeroForm.ad_banner_image_url)}
+                          alt={combosHeroForm.ad_banner_alt || "Offer Banner Preview"}
+                          className="w-full max-h-48 object-contain mx-auto"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={isSavingCombosHero || isUploadingCombosHeroBg || isUploadingCombosAdBanner}
+                    className="px-6 py-3 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md inline-flex items-center gap-2 disabled:opacity-50"
+                  >
+                    {isSavingCombosHero ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Saving...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4" /> Save Combos Hero & Offer Banner
+                      </>
+                    )}
+                  </button>
+                  {combosHeroSaveSuccess && (
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Updated on /combos page!
+                    </span>
+                  )}
+                </div>
+              </form>
+            </div>
+
+            {/* Section 2: Combo & Offer Cards */}
+            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#74B487]/20 pb-5">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <h3 className="text-xl font-extrabold text-[#0E382E]">Combo & Offer Deal Cards</h3>
+                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#E8F1E9] text-[#0E382E] border border-[#74B487]/30">
+                      {comboOffers.length} Offers
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#1F684B]">
+                    Attach custom combo/offer images, update prices, savings badges, or create new combo bundles for the Combos page.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fetchComboOffers(true)}
+                    className="px-3.5 py-2.5 border border-[#74B487]/40 text-[#0E382E] hover:bg-[#E8F1E9] text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingComboOffers ? "animate-spin" : ""}`} /> Refresh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewComboOfferModal}
+                    className="px-4 py-2.5 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md inline-flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" /> Add Combo / Offer
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {comboOffers.map((combo) => {
+                  const customImg = resolveComboImage(combo.image_url);
+                  const isActive = combo.is_active === undefined ? true : Boolean(combo.is_active);
+                  return (
+                    <div
+                      key={combo.id}
+                      className="bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 overflow-hidden flex flex-col justify-between shadow-2xs"
+                    >
+                      <div>
+                        <div className="relative h-44 bg-gradient-to-br from-[#E8F1E9] to-white border-b border-[#74B487]/20 flex items-center justify-center p-3 overflow-hidden">
+                          {customImg ? (
+                            <img src={customImg} alt={combo.title} className="w-full h-full object-contain rounded-lg" />
+                          ) : (
+                            <div className="text-center space-y-1">
+                              <ImageIcon className="w-8 h-8 text-[#74B487] mx-auto" />
+                              <span className="block text-[10px] font-bold text-[#1F684B]">
+                                {combo.preset_key ? `Default Preset Visual (${combo.preset_key})` : "No Image Attached"}
+                              </span>
+                            </div>
+                          )}
+                          <span
+                            className={`absolute top-2.5 right-2.5 text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${
+                              isActive ? "bg-emerald-600 text-white" : "bg-stone-500 text-white"
+                            }`}
+                          >
+                            {isActive ? "Active" : "Hidden"}
+                          </span>
+                          {combo.savings_text && (
+                            <span className="absolute top-2.5 left-2.5 bg-white text-[#E67E22] border border-[#E67E22]/30 text-[10px] font-black px-2 py-0.5 rounded-full">
+                              {combo.savings_text}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="p-4 space-y-1.5">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-[#E67E22]">
+                            {combo.badge || "COMBO OFFER"}
+                          </span>
+                          <h4 className="text-sm font-extrabold text-[#0E382E] leading-snug">{combo.title}</h4>
+                          <p className="text-xs font-extrabold text-[#0E382E]">
+                            ₹{combo.offer_price}{" "}
+                            {combo.original_price > 0 && (
+                              <span className="text-stone-400 line-through font-normal ml-1">₹{combo.original_price}</span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-[#1F684B] line-clamp-2">{combo.description}</p>
+                        </div>
+                      </div>
+
+                      <div className="p-4 pt-0 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditComboOfferModal(combo)}
+                          className="flex-1 px-3 py-2 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-extrabold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit / Attach Image
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComboOffer(combo.id)}
+                          className="px-3 py-2 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-extrabold rounded-xl transition-colors cursor-pointer"
+                          title="Delete Combo"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -5087,6 +5609,231 @@ export const Admin: React.FC = () => {
                   ) : (
                     <>
                       <Save className="w-4 h-4" /> Save Hero Banner
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Combo Offer Modal */}
+      {isComboOfferModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-[#74B487]/40 shadow-2xl space-y-6 my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#74B487]/20 pb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#E67E22] bg-[#E67E22]/15 px-2.5 py-0.5 rounded-full">
+                  {editingComboOffer ? "Edit Combo / Offer" : "New Combo / Offer"}
+                </span>
+                <h3 className="text-xl font-extrabold text-[#0E382E] mt-1">
+                  {editingComboOffer ? "Edit Combo Deal & Attach Image" : "Create New Combo / Offer"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsComboOfferModalOpen(false)}
+                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveComboOffer} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Combo / Offer Title *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Festive Superfood Gift Combo"
+                    value={comboOfferForm.title}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, title: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Top Left Badge</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. BEST SELLER COMBO"
+                    value={comboOfferForm.badge}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, badge: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Attach / Upload Combo Offer Image */}
+              <div className="space-y-3 p-4 bg-[#E8F1E9]/40 rounded-2xl border border-[#74B487]/40">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase">
+                    Attach Combo / Offer Image
+                  </label>
+                  <p className="text-[10.5px] text-stone-500 font-medium mt-0.5">
+                    Upload a custom photo/poster for this combo deal (stored permanently in MySQL). Leave blank to keep default preset layout if available.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer bg-white border border-[#74B487]/60 hover:bg-[#E8F1E9] text-[#0E382E] px-4 py-2.5 rounded-xl font-bold inline-flex items-center gap-2 transition-all shadow-2xs">
+                    <Upload className="w-4 h-4 text-[#E67E22]" />
+                    <span>{isUploadingComboOfferImg ? "Uploading Image..." : "Upload Offer / Combo Image"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadComboOfferImg}
+                      disabled={isUploadingComboOfferImg}
+                      className="hidden"
+                    />
+                  </label>
+                  {comboOfferForm.image_url && (
+                    <button
+                      type="button"
+                      onClick={() => setComboOfferForm({ ...comboOfferForm, image_url: "" })}
+                      className="px-3 py-2.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-xl font-bold"
+                    >
+                      Clear Image
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Or paste image URL (/uploads/...)"
+                  value={comboOfferForm.image_url}
+                  onChange={(e) => setComboOfferForm({ ...comboOfferForm, image_url: e.target.value })}
+                  className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono text-[11px]"
+                />
+                {comboOfferForm.image_url && (
+                  <div className="rounded-xl overflow-hidden border border-[#74B487]/40 bg-white h-44 flex items-center justify-center p-2">
+                    <img
+                      src={resolveComboImage(comboOfferForm.image_url)}
+                      alt="Combo Offer Preview"
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Savings Badge</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. SAVE ₹160"
+                    value={comboOfferForm.savings_text}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, savings_text: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Original MRP (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={comboOfferForm.original_price}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, original_price: Number(e.target.value) || 0 })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Offer Price (₹) *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={comboOfferForm.offer_price}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, offer_price: Number(e.target.value) || 0 })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Bottom Pack Label</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 500g Value Twin Pack"
+                    value={comboOfferForm.pack_tag}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, pack_tag: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Button Link</label>
+                  <input
+                    type="text"
+                    placeholder="/product/..."
+                    value={comboOfferForm.cta_link}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, cta_link: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#0E382E] uppercase mb-1">Combo Description</label>
+                <textarea
+                  rows={2}
+                  value={comboOfferForm.description}
+                  onChange={(e) => setComboOfferForm({ ...comboOfferForm, description: e.target.value })}
+                  className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#0E382E] uppercase mb-1">Bullet Highlights (1 per line)</label>
+                <textarea
+                  rows={3}
+                  value={comboOfferForm.featuresText}
+                  onChange={(e) => setComboOfferForm({ ...comboOfferForm, featuresText: e.target.value })}
+                  className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={comboOfferForm.display_order}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, display_order: Number(e.target.value) || 1 })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold"
+                  />
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#0E382E] pt-4">
+                  <input
+                    type="checkbox"
+                    checked={comboOfferForm.is_active}
+                    onChange={(e) => setComboOfferForm({ ...comboOfferForm, is_active: e.target.checked })}
+                    className="w-4 h-4 accent-[#0E382E]"
+                  />
+                  <span>Active on /combos Page</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#74B487]/20">
+                <button
+                  type="button"
+                  onClick={() => setIsComboOfferModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-bold hover:bg-stone-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingComboOffer || isUploadingComboOfferImg}
+                  className="px-6 py-2.5 rounded-xl bg-[#0E382E] hover:bg-[#E67E22] text-white font-black uppercase tracking-wider shadow-md inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  {isSavingComboOffer ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" /> Save Combo / Offer
                     </>
                   )}
                 </button>
