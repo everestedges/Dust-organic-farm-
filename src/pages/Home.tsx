@@ -41,7 +41,7 @@ import {
 
 export const Home: React.FC = () => {
   const navigate = useNavigate();
-  const { products } = useProductsStore();
+  const { products, fetchProducts } = useProductsStore();
   const [introFinished, setIntroFinished] = useState(false);
   const [activeHeroBannerIdx, setActiveHeroBannerIdx] = useState(0);
   const { addToCart, toggleWishlist, isInWishlist, setQuickViewProduct } =
@@ -53,9 +53,10 @@ export const Home: React.FC = () => {
   const safeBannerIdx = activeHeroBannerIdx % homeHeroBanners.length;
 
   useEffect(() => {
+    fetchProducts();
     fetchTicker();
     fetchHeroBanners(false);
-  }, [fetchTicker, fetchHeroBanners]);
+  }, [fetchProducts, fetchTicker, fetchHeroBanners]);
 
   const handleBuyNow = (product: Product) => {
     addToCart(product, 1);

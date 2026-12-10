@@ -10,6 +10,7 @@ import { WhatsAppWidget } from "@/components/cinematic/WhatsAppWidget";
 import { InstagramFloatingWidget } from "@/components/cinematic/InstagramFloatingWidget";
 import { Footer } from "@/components/cinematic/Footer";
 import { AuthModal } from "@/components/cinematic/AuthModal";
+import { useProductsStore } from "@/lib/products-store";
 
 // Eager load critical landing page for maximum LCP & FCP
 import { Home } from "@/pages/Home";
@@ -56,6 +57,12 @@ function ScrollToTop() {
 }
 
 export default function App() {
+  const fetchProducts = useProductsStore((state) => state.fetchProducts);
+
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
+
   return (
     <BrowserRouter>
       <ScrollToTop />
