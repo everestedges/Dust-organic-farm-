@@ -1,9 +1,5 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import aboutBannerLaddoo from "@/assets/about-banner-laddoo.png";
-import paanPoster from "@/assets/paan-poster.jpeg";
-import almondCollage from "@/assets/almond-powder-collage.png";
-import cashewCollage from "@/assets/cashew-powder-collage.png";
 
 export interface Testimonial {
   id: string;
@@ -51,10 +47,7 @@ export const INITIAL_TESTIMONIALS: Testimonial[] = [
     title: "Fresh, healthy laddoos in 5 minutes with warm ghee!",
     comment:
       "As a practicing nutritionist and mother of two, finding a snack with zero refined sugar and high calcium was tough. We just poured warm desi ghee into the mix, rolled 15 laddoos in 5 minutes, and the kids loved them. Clean label at its finest!",
-    mediaType: "video",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-    videoPoster: aboutBannerLaddoo,
-    videoDuration: "0:48",
+    mediaType: "text",
     verifiedBuyer: true,
     isFeatured: true,
     isApproved: true,
@@ -72,10 +65,7 @@ export const INITIAL_TESTIMONIALS: Testimonial[] = [
     title: "Authentic royal paan experience after celebratory dinners",
     comment:
       "I was skeptical about a powdered paan shot until I tasted it. Real betel leaf extract, fragrant gulkand, and fennel with zero artificial chemicals or tobacco. It resets your palate immediately and aids digestion. A masterpiece!",
-    mediaType: "video",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
-    videoPoster: paanPoster,
-    videoDuration: "0:36",
+    mediaType: "text",
     verifiedBuyer: true,
     isFeatured: true,
     isApproved: true,
@@ -93,10 +83,7 @@ export const INITIAL_TESTIMONIALS: Testimonial[] = [
     title: "100% skin-on pure almonds — perfect for morning smoothies!",
     comment:
       "I add two scoops of this almond powder to my morning oats and post-workout protein shake. It's finely ground with natural almond skin intact, giving you healthy fats, protein and vitamin E without any grinding mess.",
-    mediaType: "video",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
-    videoPoster: almondCollage,
-    videoDuration: "0:52",
+    mediaType: "text",
     verifiedBuyer: true,
     isFeatured: true,
     isApproved: true,
@@ -114,10 +101,7 @@ export const INITIAL_TESTIMONIALS: Testimonial[] = [
     title: "Restaurant-style rich shahi gravies without soaking or grinding",
     comment:
       "Making shahi paneer and kaju kheer used to take 30 minutes of soaking and grinding cashews. DUST Cashew Powder dissolves seamlessly, creating that rich velvety restaurant texture with zero additives. Total kitchen lifesaver!",
-    mediaType: "video",
-    videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-    videoPoster: cashewCollage,
-    videoDuration: "0:41",
+    mediaType: "text",
     verifiedBuyer: true,
     isFeatured: true,
     isApproved: true,
@@ -352,11 +336,14 @@ export const useTestimonialsStore = create<TestimonialsStore>()(
           const res = await fetch(`${apiBase}/testimonials`);
           if (res.ok) {
             const data = await res.json();
-            if (data.success && Array.isArray(data.testimonials) && data.testimonials.length > 0) {
+            if (data.success && Array.isArray(data.testimonials)) {
+              const writtenOnly = data.testimonials.filter((t: Testimonial) => t.mediaType !== "video");
               set((state) => {
-                const backendIds = new Set(data.testimonials.map((t: Testimonial) => t.id));
-                const localsNotInBackend = state.testimonials.filter((t) => !backendIds.has(t.id));
-                return { testimonials: [...data.testimonials, ...localsNotInBackend] };
+                const backendIds = new Set(writtenOnly.map((t: Testimonial) => t.id));
+                const localsNotInBackend = state.testimonials.filter(
+                  (t) => t.mediaType !== "video" && !backendIds.has(t.id)
+                );
+                return { testimonials: [...writtenOnly, ...localsNotInBackend] };
               });
             }
           }

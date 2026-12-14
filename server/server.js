@@ -157,6 +157,24 @@ async function initDatabaseTables() {
     `).catch(() => {});
     await query("ALTER TABLE testimonials ADD COLUMN is_read BOOLEAN DEFAULT FALSE").catch(() => {});
 
+    // Dedicated UGC Videos table (Product Use Cases, Recipes & Benefits Videos)
+    await query(`
+      CREATE TABLE IF NOT EXISTS ugc_videos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        description TEXT NULL,
+        category_tag VARCHAR(100) DEFAULT 'Use Case & Benefits',
+        product_slug VARCHAR(100) DEFAULT 'all',
+        product_name VARCHAR(255) DEFAULT 'DUST Superfoods',
+        video_url TEXT NOT NULL,
+        poster_url TEXT NULL,
+        duration VARCHAR(50) NULL,
+        display_order INT DEFAULT 0,
+        is_active BOOLEAN DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )
+    `).catch(() => {});
+
     // Coupons & Promotional Offers table
     await query(`
       CREATE TABLE IF NOT EXISTS coupons (
@@ -386,6 +404,36 @@ async function initDatabaseTables() {
           1,
         ]
       ).catch(() => {});
+    }
+
+    // One-time non-destructive migration: copy any real videos uploaded into testimonials into ugc_videos if ugc_videos is empty
+    const existingUgc = await query("SELECT COUNT(*) AS cnt FROM ugc_videos").catch(() => [{ cnt: 0 }]);
+    if (existingUgc && existingUgc[0] && existingUgc[0].cnt === 0) {
+      const legacyReviewVideos = await query(
+        "SELECT * FROM testimonials WHERE media_type = 'video' AND video_url IS NOT NULL AND video_url != '' AND video_url NOT LIKE '%commondatastorage.googleapis.com%' ORDER BY created_at DESC"
+      ).catch(() => []);
+      if (Array.isArray(legacyReviewVideos) && legacyReviewVideos.length > 0) {
+        for (let i = 0; i < legacyReviewVideos.length; i++) {
+          const rv = legacyReviewVideos[i];
+          await query(
+            `INSERT INTO ugc_videos (title, description, category_tag, product_slug, product_name, video_url, poster_url, duration, display_order, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              rv.title || rv.product_name || "DUST Product Video",
+              rv.comment || "",
+              "Use Case & Benefits",
+              rv.product_slug || "all",
+              rv.product_name || "DUST Superfoods",
+              rv.video_url,
+              rv.video_poster || "",
+              rv.video_duration || "",
+              i + 1,
+              rv.is_approved === 0 ? 0 : 1,
+            ]
+          ).catch(() => {});
+        }
+        console.log(`🎬 [MySQL] Migrated ${legacyReviewVideos.length} uploaded review video(s) into ugc_videos.`);
+      }
     }
 
     await query("ALTER TABLE orders MODIFY COLUMN order_status VARCHAR(50) DEFAULT 'Pending'").catch(() => {});
@@ -2949,11 +2997,142 @@ app.delete("/api/combo-offers/:id", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------
-// TESTIMONIALS / CUSTOMER REVIEWS ENDPOINTS
+// UGC VIDEOS ENDPOINTS (Use Cases, Recipes & Product Benefits)
+// ---------------------------------------------------------------------
+app.get("/api/ugc-videos", async (req, res) => {
+  try {
+    const showAll = req.query.all === "true";
+    const sql = showAll
+      ? "SELECT * FROM ugc_videos ORDER BY display_order ASC, id DESC"
+      : "SELECT * FROM ugc_videos WHERE is_active = 1 OR is_active IS NULL ORDER BY display_order ASC, id DESC";
+    const videos = await query(sql);
+    return res.json({ success: true, count: videos.length, videos });
+  } catch (err) {
+    console.error("❌ Fetch UGC videos error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post("/api/ugc-videos", async (req, res) => {
+  const {
+    title,
+    description,
+    category_tag,
+    product_slug,
+    product_name,
+    video_url,
+    poster_url,
+    duration,
+    display_order,
+    is_active,
+  } = req.body;
+
+  if (!video_url || !String(video_url).trim()) {
+    return res.status(400).json({ success: false, message: "Video file upload or URL is required" });
+  }
+
+  try {
+    const cleanTitle = (title && String(title).trim()) || "DUST Product Use Case & Benefits";
+    const result = await query(
+      `INSERT INTO ugc_videos (title, description, category_tag, product_slug, product_name, video_url, poster_url, duration, display_order, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        cleanTitle,
+        description || "",
+        category_tag || "Use Case & Benefits",
+        product_slug || "all",
+        product_name || "DUST Superfoods",
+        String(video_url).trim(),
+        poster_url ? String(poster_url).trim() : "",
+        duration || "",
+        Number(display_order) || 0,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+      ]
+    );
+    console.log(`🎬 [MySQL] Created UGC video id=${result.insertId} (${cleanTitle})`);
+    return res.json({ success: true, videoId: result.insertId });
+  } catch (err) {
+    console.error("❌ Create UGC video error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/api/ugc-videos/:id", async (req, res) => {
+  const { id } = req.params;
+  const {
+    title,
+    description,
+    category_tag,
+    product_slug,
+    product_name,
+    video_url,
+    poster_url,
+    duration,
+    display_order,
+    is_active,
+  } = req.body;
+
+  if (!video_url || !String(video_url).trim()) {
+    return res.status(400).json({ success: false, message: "Video file upload or URL is required" });
+  }
+
+  try {
+    const cleanTitle = (title && String(title).trim()) || "DUST Product Use Case & Benefits";
+    await query(
+      `UPDATE ugc_videos
+       SET title = ?,
+           description = ?,
+           category_tag = ?,
+           product_slug = ?,
+           product_name = ?,
+           video_url = ?,
+           poster_url = ?,
+           duration = ?,
+           display_order = ?,
+           is_active = ?
+       WHERE id = ?`,
+      [
+        cleanTitle,
+        description || "",
+        category_tag || "Use Case & Benefits",
+        product_slug || "all",
+        product_name || "DUST Superfoods",
+        String(video_url).trim(),
+        poster_url ? String(poster_url).trim() : "",
+        duration || "",
+        Number(display_order) || 0,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1,
+        Number(id),
+      ]
+    );
+    console.log(`✏️ [MySQL] Updated UGC video id=${id} (${cleanTitle})`);
+    return res.json({ success: true, message: "UGC video updated successfully" });
+  } catch (err) {
+    console.error("❌ Update UGC video error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete("/api/ugc-videos/:id", async (req, res) => {
+  const { id } = req.params;
+  try {
+    await query("DELETE FROM ugc_videos WHERE id = ?", [Number(id)]);
+    console.log(`🗑️ [MySQL] Deleted UGC video id=${id}`);
+    return res.json({ success: true, message: "UGC video deleted successfully" });
+  } catch (err) {
+    console.error("❌ Delete UGC video error:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------
+// TESTIMONIALS / CUSTOMER REVIEWS ENDPOINTS (Written & Photo Messages Only)
 // ---------------------------------------------------------------------
 app.get("/api/testimonials", async (req, res) => {
   try {
-    const rows = await query("SELECT * FROM testimonials ORDER BY created_at DESC");
+    const rows = await query(
+      "SELECT * FROM testimonials WHERE media_type != 'video' OR media_type IS NULL ORDER BY created_at DESC"
+    );
     const testimonials = rows.map((r) => ({
       id: r.id,
       customerName: r.customer_name,
@@ -3677,10 +3856,32 @@ app.get("/uploads/:filename", async (req, res) => {
     );
     if (rows && rows.length > 0 && rows[0].data) {
       const buf = Buffer.isBuffer(rows[0].data) ? rows[0].data : Buffer.from(rows[0].data);
-      fs.promises.writeFile(filePath, buf).catch(() => {});
-      res.setHeader("Content-Type", rows[0].mime_type || "application/octet-stream");
-      res.setHeader("Cache-Control", "public, max-age=31536000");
-      return res.send(buf);
+      try {
+        await fs.promises.mkdir(uploadsDir, { recursive: true });
+        await fs.promises.writeFile(filePath, buf);
+        res.setHeader("Cache-Control", "public, max-age=31536000");
+        return res.sendFile(filePath);
+      } catch {
+        const mimeType = rows[0].mime_type || "application/octet-stream";
+        const total = buf.length;
+        const range = req.headers.range;
+        res.setHeader("Accept-Ranges", "bytes");
+        res.setHeader("Cache-Control", "public, max-age=31536000");
+        if (range) {
+          const parts = range.replace(/bytes=/, "").split("-");
+          const start = parseInt(parts[0], 10);
+          const end = parts[1] ? parseInt(parts[1], 10) : total - 1;
+          const chunk = buf.subarray(start, end + 1);
+          res.status(206);
+          res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+          res.setHeader("Content-Length", chunk.length);
+          res.setHeader("Content-Type", mimeType);
+          return res.send(chunk);
+        }
+        res.setHeader("Content-Type", mimeType);
+        res.setHeader("Content-Length", total);
+        return res.send(buf);
+      }
     }
   } catch (err) {
     console.error("❌ Media restore error:", err.message);

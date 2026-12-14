@@ -31,6 +31,7 @@ import dustStandeeImg from "@/assets/dust-brand-usp-standee.webp";
 import ragiPoster from "@/assets/ragi-poster.webp";
 import ragiInfographic from "@/assets/ragi-infographic.webp";
 import { CustomerTestimonials } from "@/components/cinematic/CustomerTestimonials";
+import { UGCVideosSection } from "@/components/cinematic/UGCVideosSection";
 import { UpcomingProductBanner } from "@/components/cinematic/UpcomingProductBanner";
 import { useTickerStore } from "@/lib/ticker-store";
 import {
@@ -901,7 +902,10 @@ export const Home: React.FC = () => {
         </div>
       </section>
 
-      {/* Customer Feedback & Video Testimonials Section */}
+      {/* Dedicated UGC Videos Showcase (Use Cases, Recipes & Product Benefits) */}
+      <UGCVideosSection />
+
+      {/* Customer Written Reviews Section */}
       <CustomerTestimonials
         title="Real Stories & Verified Experiences"
         subtitle="Discover why thousands of Indian households have made DUST their daily tradition for nutrition and digestive wellness."

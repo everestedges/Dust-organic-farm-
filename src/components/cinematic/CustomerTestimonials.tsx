@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Star,
-  Play,
   CheckCircle2,
   ThumbsUp,
   X,
   MessageSquare,
   Sparkles,
   ShieldCheck,
-  Film,
   Filter,
   Plus,
   Upload,
@@ -17,7 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { useTestimonialsStore, Testimonial } from "@/lib/testimonials-store";
+import { useTestimonialsStore } from "@/lib/testimonials-store";
 import { products } from "@/lib/data";
 
 interface CustomerTestimonialsProps {
@@ -38,7 +36,6 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
   const [activeFilter, setActiveFilter] = useState<string>(
     currentProductSlug ?? "all"
   );
-  const [selectedVideo, setSelectedVideo] = useState<Testimonial | null>(null);
   const [selectedReviewImage, setSelectedReviewImage] = useState<string | null>(null);
   const [isWriteReviewOpen, setIsWriteReviewOpen] = useState(false);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
@@ -68,20 +65,14 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
-  const approvedList = testimonials.filter((t) => t.isApproved);
+  const approvedList = testimonials.filter((t) => t.isApproved && t.mediaType !== "video");
 
   const filteredTestimonials = approvedList.filter((item) => {
-    if (activeFilter === "video") return item.mediaType === "video";
     if (activeFilter === "all") return true;
     return item.productSlug === activeFilter || item.productSlug.includes(activeFilter);
   });
 
-  const videoTestimonials = filteredTestimonials.filter(
-    (t) => t.mediaType === "video" && t.videoUrl
-  );
-  const textReviews = filteredTestimonials.filter(
-    (t) => t.mediaType !== "video"
-  );
+  const textReviews = filteredTestimonials;
 
   const handleLike = (id: string) => {
     if (likedMap[id]) return;
@@ -226,7 +217,7 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
           <div className="max-w-2xl space-y-3">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#E8F1E9] border border-[#74B487]/40 text-[#0E382E] text-xs font-black uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5 text-[#E67E22]" />
-              <span>Customer Feedback & Video Stories</span>
+              <span>Verified Customer Reviews</span>
             </div>
 
             <h2 className="text-3xl sm:text-5xl font-extrabold text-[#0E382E] tracking-tight leading-tight">
@@ -285,18 +276,6 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
           </button>
 
           <button
-            onClick={() => setActiveFilter("video")}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold tracking-wide transition-all shrink-0 flex items-center gap-1.5 ${
-              activeFilter === "video"
-                ? "bg-[#E67E22] text-white shadow-xs"
-                : "bg-white text-[#E67E22] hover:bg-[#E8F1E9] border border-[#E67E22]/40"
-            }`}
-          >
-            <Film className="w-3.5 h-3.5" />
-            <span>Video Stories ({approvedList.filter((t) => t.mediaType === "video").length})</span>
-          </button>
-
-          <button
             onClick={() => setActiveFilter("shahi-ragi-dry-fruit-laddoo-mix")}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold tracking-wide transition-all shrink-0 ${
               activeFilter.includes("ragi")
@@ -351,88 +330,7 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
           </button>
         </div>
 
-        {/* Section 1: Video Stories Reel Carousel */}
-        {videoTestimonials.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl sm:text-2xl font-extrabold text-[#0E382E] flex items-center gap-2">
-                <Film className="w-5 h-5 text-[#E67E22]" />
-                <span>Customer Video Stories</span>
-              </h3>
-              <span className="text-xs text-stone-500 font-bold">
-                Click any card to play video
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {videoTestimonials.map((item) => (
-                <div
-                  key={item.id}
-                  onClick={() => setSelectedVideo(item)}
-                  className="group relative h-96 rounded-3xl overflow-hidden cursor-pointer shadow-md hover:shadow-2xl border-2 border-[#74B487]/40 hover:border-[#E67E22] transition-all duration-300 bg-[#0E382E]"
-                >
-                  {/* Poster / Thumbnail Background */}
-                  {item.videoPoster && (
-                    <img
-                      src={item.videoPoster}
-                      alt={item.customerName}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90"
-                    />
-                  )}
-
-                  {/* Gradient Overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20" />
-
-                  {/* Top Bar Badges */}
-                  <div className="relative z-10 p-4 flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-white bg-[#E67E22] px-2.5 py-0.5 rounded-full shadow-xs">
-                      {item.productName.split(" ")[0]} {item.productName.split(" ")[1]}
-                    </span>
-                    {item.videoDuration && (
-                      <span className="text-[10px] font-bold text-white bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-md">
-                        {item.videoDuration}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Center Play Icon with Pulse Effect */}
-                  <div className="absolute inset-0 flex items-center justify-center z-10">
-                    <div className="w-14 h-14 rounded-full bg-[#E67E22] text-white flex items-center justify-center shadow-lg group-hover:scale-115 group-hover:bg-white group-hover:text-[#E67E22] transition-all duration-300">
-                      <Play className="w-6 h-6 fill-current stroke-none ml-1" />
-                    </div>
-                  </div>
-
-                  {/* Bottom Info Card */}
-                  <div className="absolute bottom-0 inset-x-0 p-5 z-10 text-white space-y-2">
-                    <div className="flex text-[#E67E22]">
-                      {[...Array(item.rating)].map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 fill-current stroke-none" />
-                      ))}
-                    </div>
-
-                    <h4 className="text-sm font-extrabold text-white leading-snug line-clamp-2">
-                      "{item.title}"
-                    </h4>
-
-                    <div className="flex items-center justify-between pt-1 border-t border-white/20 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-extrabold text-white">{item.customerName}</span>
-                        {item.verifiedBuyer && (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#25D366]" />
-                        )}
-                      </div>
-                      <span className="text-[11px] text-stone-300 font-medium">
-                        {item.location.split(",")[0]}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Section 2: Written Reviews & Detailed Customer Feedback (Auto-Carousel) */}
+        {/* Written Reviews & Detailed Customer Messages (Auto-Carousel) */}
         <div
           className="space-y-4"
           onMouseEnter={() => setIsReviewCarouselHovered(true)}
@@ -564,80 +462,6 @@ export const CustomerTestimonials: React.FC<CustomerTestimonialsProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Video Modal Player */}
-      {selectedVideo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="relative w-full max-w-3xl bg-[#0E382E] rounded-3xl overflow-hidden border border-[#74B487]/50 shadow-2xl">
-            {/* Close button */}
-            <button
-              onClick={() => setSelectedVideo(null)}
-              className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-[#E67E22] text-white flex items-center justify-center transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Video Player */}
-            <div className="relative aspect-video bg-black flex items-center justify-center">
-              {selectedVideo.videoUrl?.includes("youtube") || selectedVideo.videoUrl?.includes("youtu.be") ? (
-                <iframe
-                  src={
-                    selectedVideo.videoUrl.includes("watch?v=")
-                      ? selectedVideo.videoUrl.replace("watch?v=", "embed/")
-                      : selectedVideo.videoUrl
-                  }
-                  title={selectedVideo.title}
-                  className="w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : (
-                <video
-                  src={selectedVideo.videoUrl}
-                  poster={selectedVideo.videoPoster}
-                  controls
-                  autoPlay
-                  className="w-full h-full object-contain"
-                >
-                  Your browser does not support the video tag.
-                </video>
-              )}
-            </div>
-
-            {/* Video Detail Footer */}
-            <div className="p-6 bg-[#0E382E] text-white space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-[#E67E22] bg-white/10 px-2.5 py-1 rounded-full">
-                  {selectedVideo.productName}
-                </span>
-                <div className="flex text-[#E67E22]">
-                  {[...Array(selectedVideo.rating)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-current stroke-none" />
-                  ))}
-                </div>
-              </div>
-
-              <h4 className="text-lg font-extrabold text-white">
-                "{selectedVideo.title}"
-              </h4>
-
-              <p className="text-xs text-stone-300 leading-relaxed font-normal">
-                {selectedVideo.comment}
-              </p>
-
-              <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-stone-300">
-                <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-white">{selectedVideo.customerName}</span>
-                  <span>• {selectedVideo.location}</span>
-                </div>
-                <span className="text-[#25D366] font-bold flex items-center gap-1">
-                  <CheckCircle2 className="w-4 h-4" /> Verified Customer Story
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Review Photo Zoom Lightbox */}
       {selectedReviewImage && (

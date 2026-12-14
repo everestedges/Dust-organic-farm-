@@ -25,6 +25,7 @@ import ragiPouch from "@/assets/ragi-pouch.webp";
 import paanPouchStick from "@/assets/paan-pouch-stick.webp";
 import paanPouchBack from "@/assets/paan-pouch-back.webp";
 import { CustomerTestimonials } from "@/components/cinematic/CustomerTestimonials";
+import { UGCVideosSection } from "@/components/cinematic/UGCVideosSection";
 
 export const ProductDetail: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -1029,7 +1030,13 @@ export const ProductDetail: React.FC = () => {
         </div>
       )}
 
-      {/* Customer Feedback & Video Testimonials Section */}
+      {/* Product UGC Videos Showcase (Use Cases & Benefits) */}
+      <UGCVideosSection
+        currentProductSlug={product.slug}
+        className="mt-20 pt-16 border-t border-[#74B487]/40 px-0"
+      />
+
+      {/* Customer Written Reviews Section */}
       <CustomerTestimonials
         currentProductSlug={product.slug}
         title={`Customer Reviews & Stories for ${product.name}`}

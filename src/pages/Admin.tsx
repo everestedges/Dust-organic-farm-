@@ -59,6 +59,11 @@ import {
   CombosPageHero,
   resolveComboImage,
 } from "@/lib/combos-store";
+import {
+  useUgcVideosStore,
+  UgcVideo,
+  getYouTubeEmbedUrl,
+} from "@/lib/ugc-videos-store";
 
 export const Admin: React.FC = () => {
   const navigate = useNavigate();
@@ -80,6 +85,7 @@ export const Admin: React.FC = () => {
     | "banners"
     | "combos"
     | "upcoming-banners"
+    | "ugc-videos"
     | "reviews"
     | "content"
     | "leads"
@@ -220,7 +226,34 @@ export const Admin: React.FC = () => {
     }
   };
 
-  // State: Testimonials & Video Stories Store
+  // State: UGC Videos Store (Product Use Cases, Recipes & Benefits)
+  const {
+    videos: ugcVideos,
+    fetchVideos: fetchUgcVideos,
+    createVideo: createUgcVideo,
+    updateVideo: updateUgcVideo,
+    deleteVideo: deleteUgcVideo,
+    isLoading: isLoadingUgcVideos,
+  } = useUgcVideosStore();
+
+  const [isUgcModalOpen, setIsUgcModalOpen] = useState(false);
+  const [editingUgcVideo, setEditingUgcVideo] = useState<UgcVideo | null>(null);
+  const [ugcForm, setUgcForm] = useState({
+    title: "",
+    description: "",
+    category_tag: "Use Case & Benefits",
+    product_slug: "all",
+    video_url: "",
+    poster_url: "",
+    duration: "",
+    display_order: 1,
+    is_active: true,
+  });
+  const [isUploadingUgcVideo, setIsUploadingUgcVideo] = useState(false);
+  const [isUploadingUgcPoster, setIsUploadingUgcPoster] = useState(false);
+  const [isSavingUgcVideo, setIsSavingUgcVideo] = useState(false);
+
+  // State: Testimonials & Written Reviews Store (Messages & Photos Only)
   const {
     testimonials,
     addTestimonial,
@@ -234,13 +267,14 @@ export const Admin: React.FC = () => {
     resetToDefaults,
   } = useTestimonialsStore();
 
-  const unreadReviewsCount = testimonials.filter((t) => t.isRead === false).length;
+  const writtenTestimonials = testimonials.filter((t) => t.mediaType !== "video");
+  const unreadReviewsCount = writtenTestimonials.filter((t) => t.isRead === false).length;
 
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [editingTestimonial, setEditingTestimonial] = useState<Testimonial | null>(null);
   const [previewVideoUrl, setPreviewVideoUrl] = useState<string | null>(null);
   const [reviewSearch, setReviewSearch] = useState("");
-  const [reviewTypeFilter, setReviewTypeFilter] = useState<"all" | "video" | "text">("all");
+  const [reviewTypeFilter, setReviewTypeFilter] = useState<"all" | "image" | "text">("all");
   const [reviewProductFilter, setReviewProductFilter] = useState("all");
 
   // Form Fields for Testimonial Add/Edit
@@ -252,12 +286,9 @@ export const Admin: React.FC = () => {
   const [tRating, setTRating] = useState(5);
   const [tTitle, setTTitle] = useState("");
   const [tComment, setTComment] = useState("");
-  const [tMediaType, setTMediaType] = useState<"video" | "text" | "image">("video");
-  const [tVideoUrl, setTVideoUrl] = useState("");
+  const [tMediaType, setTMediaType] = useState<"text" | "image">("text");
   const [tVideoPoster, setTVideoPoster] = useState("");
-  const [tVideoDuration, setTVideoDuration] = useState("0:45");
   const [isUploadingReviewPoster, setIsUploadingReviewPoster] = useState(false);
-  const [isUploadingReviewVideo, setIsUploadingReviewVideo] = useState(false);
   const [tVerified, setTVerified] = useState(true);
   const [tFeatured, setTFeatured] = useState(true);
   const [tApproved, setTApproved] = useState(true);
@@ -270,10 +301,8 @@ export const Admin: React.FC = () => {
     setTRating(5);
     setTTitle("");
     setTComment("");
-    setTMediaType("video");
-    setTVideoUrl("");
+    setTMediaType("text");
     setTVideoPoster("");
-    setTVideoDuration("0:45");
     setTVerified(true);
     setTFeatured(true);
     setTApproved(true);
@@ -288,10 +317,8 @@ export const Admin: React.FC = () => {
     setTRating(t.rating);
     setTTitle(t.title);
     setTComment(t.comment);
-    setTMediaType(t.mediaType === "video" ? "video" : t.mediaType === "image" ? "image" : "text");
-    setTVideoUrl(t.videoUrl || "");
+    setTMediaType(t.mediaType === "image" ? "image" : "text");
     setTVideoPoster(t.videoPoster || "");
-    setTVideoDuration(t.videoDuration || "0:45");
     setTVerified(t.verifiedBuyer);
     setTFeatured(t.isFeatured);
     setTApproved(t.isApproved);
@@ -301,10 +328,6 @@ export const Admin: React.FC = () => {
   const handleSaveReview = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tName.trim() || !tComment.trim()) return;
-    if (tMediaType === "video" && !tVideoUrl.trim()) {
-      alert("Please upload a video file from your device or paste a video link.");
-      return;
-    }
     if (tMediaType === "image" && !tVideoPoster.trim()) {
       alert("Please upload a photo from your device or paste an image link.");
       return;
@@ -312,7 +335,6 @@ export const Admin: React.FC = () => {
 
     const matchedProd = initialProducts.find((p) => p.slug === tProductSlug);
     const prodName = matchedProd ? matchedProd.name : "DUST Superfoods";
-    const defaultPoster = matchedProd?.storyImage ?? "";
 
     if (editingTestimonial) {
       updateTestimonial(editingTestimonial.id, {
@@ -324,14 +346,11 @@ export const Admin: React.FC = () => {
         title: tTitle.trim(),
         comment: tComment.trim(),
         mediaType: tMediaType,
-        videoUrl: tMediaType === "video" ? tVideoUrl.trim() : undefined,
+        videoUrl: undefined,
         videoPoster:
-          tMediaType === "video"
-            ? (tVideoPoster.trim() || defaultPoster)
-            : tMediaType === "image"
+          tMediaType === "image"
             ? (tVideoPoster.trim() || editingTestimonial.videoPoster)
             : undefined,
-        videoDuration: tMediaType === "video" ? tVideoDuration.trim() : undefined,
         verifiedBuyer: tVerified,
         isFeatured: tFeatured,
         isApproved: tApproved,
@@ -346,14 +365,11 @@ export const Admin: React.FC = () => {
         title: tTitle.trim(),
         comment: tComment.trim(),
         mediaType: tMediaType,
-        videoUrl: tMediaType === "video" ? tVideoUrl.trim() : undefined,
+        videoUrl: undefined,
         videoPoster:
-          tMediaType === "video"
-            ? (tVideoPoster.trim() || defaultPoster)
-            : tMediaType === "image"
+          tMediaType === "image"
             ? (tVideoPoster.trim() || undefined)
             : undefined,
-        videoDuration: tMediaType === "video" ? tVideoDuration.trim() : undefined,
         verifiedBuyer: tVerified,
         isFeatured: tFeatured,
         isApproved: tApproved,
@@ -795,7 +811,8 @@ export const Admin: React.FC = () => {
       fetchComboOffers(true);
       fetchUpcomingBanners(true);
 
-      // 6. Fetch live customer reviews & video testimonials
+      // 6. Fetch live UGC videos & customer written reviews
+      fetchUgcVideos(true);
       fetchTestimonialsFromBackend();
 
       // 7. Fetch discount coupons & promotional offers
@@ -876,15 +893,11 @@ export const Admin: React.FC = () => {
     e.target.value = "";
   };
 
-  const handleReviewVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadVideoFile = async (file: File): Promise<string | null> => {
     if (file.size > 50 * 1024 * 1024) {
       alert("Video file size is too large. Please select a video under 50 MB.");
-      e.target.value = "";
-      return;
+      return null;
     }
-    setIsUploadingReviewVideo(true);
     try {
       const base64Data = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -899,15 +912,117 @@ export const Admin: React.FC = () => {
       });
       const data = await res.json();
       if (res.ok && data.success && data.url) {
-        setTVideoUrl(data.url);
-      } else {
-        alert(`Video upload failed: ${data.error || "Unknown server error"}`);
+        return data.url;
       }
+      alert(`Video upload failed: ${data.error || "Unknown server error"}`);
+      return null;
     } catch (err: any) {
       alert(`Video upload error: ${err.message}`);
+      return null;
+    }
+  };
+
+  // UGC Videos Modal & CRUD Handlers
+  const openNewUgcVideoModal = () => {
+    setEditingUgcVideo(null);
+    setUgcForm({
+      title: "",
+      description: "",
+      category_tag: "Use Case & Benefits",
+      product_slug: "all",
+      video_url: "",
+      poster_url: "",
+      duration: "",
+      display_order: ugcVideos.length + 1,
+      is_active: true,
+    });
+    setIsUgcModalOpen(true);
+  };
+
+  const openEditUgcVideoModal = (vid: UgcVideo) => {
+    setEditingUgcVideo(vid);
+    setUgcForm({
+      title: vid.title || "",
+      description: vid.description || "",
+      category_tag: vid.category_tag || "Use Case & Benefits",
+      product_slug: vid.product_slug || "all",
+      video_url: vid.video_url || "",
+      poster_url: vid.poster_url || "",
+      duration: vid.duration || "",
+      display_order: vid.display_order ?? 1,
+      is_active: vid.is_active === undefined ? true : Boolean(vid.is_active),
+    });
+    setIsUgcModalOpen(true);
+  };
+
+  const handleUgcVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingUgcVideo(true);
+    const url = await uploadVideoFile(file);
+    setIsUploadingUgcVideo(false);
+    if (url) {
+      setUgcForm((prev) => ({ ...prev, video_url: url }));
+    }
+    e.target.value = "";
+  };
+
+  const handleUgcPosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingUgcPoster(true);
+    const url = await uploadImageFile(file);
+    setIsUploadingUgcPoster(false);
+    if (url) {
+      setUgcForm((prev) => ({ ...prev, poster_url: url }));
+    }
+    e.target.value = "";
+  };
+
+  const handleSaveUgcVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ugcForm.video_url.trim()) {
+      alert("Please upload a UGC video file or paste a video link.");
+      return;
+    }
+    setIsSavingUgcVideo(true);
+    try {
+      const matchedProd =
+        ugcForm.product_slug === "all"
+          ? null
+          : productsList.find((p) => p.slug === ugcForm.product_slug) ||
+            initialProducts.find((p) => p.slug === ugcForm.product_slug);
+
+      const payload = {
+        title: ugcForm.title.trim() || (matchedProd ? `${matchedProd.name} — Use Case & Benefits` : "DUST Superfoods Use Case"),
+        description: ugcForm.description.trim(),
+        category_tag: ugcForm.category_tag.trim() || "Use Case & Benefits",
+        product_slug: ugcForm.product_slug || "all",
+        product_name: matchedProd ? matchedProd.name : "All DUST Products",
+        video_url: ugcForm.video_url.trim(),
+        poster_url: ugcForm.poster_url.trim(),
+        duration: ugcForm.duration.trim(),
+        display_order: Number(ugcForm.display_order) || 1,
+        is_active: ugcForm.is_active,
+      };
+
+      if (editingUgcVideo) {
+        const ok = await updateUgcVideo(editingUgcVideo.id, payload);
+        if (ok) setIsUgcModalOpen(false);
+        else alert("Failed to update UGC video.");
+      } else {
+        const ok = await createUgcVideo(payload);
+        if (ok) setIsUgcModalOpen(false);
+        else alert("Failed to upload UGC video.");
+      }
     } finally {
-      setIsUploadingReviewVideo(false);
-      e.target.value = "";
+      setIsSavingUgcVideo(false);
+    }
+  };
+
+  const handleDeleteUgcVideo = async (id: number) => {
+    if (window.confirm("Are you sure you want to delete this UGC video?")) {
+      await deleteUgcVideo(id);
     }
   };
 
@@ -2014,13 +2129,23 @@ export const Admin: React.FC = () => {
           </button>
 
           <button
+            onClick={() => setActiveTab("ugc-videos")}
+            className={`px-5 py-2.5 rounded-full font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-all ${activeTab === "ugc-videos"
+              ? "bg-[#0E382E] text-white shadow-md"
+              : "bg-white text-[#0E382E] hover:bg-[#E8F1E9]"
+              }`}
+          >
+            <Video className="w-4 h-4 text-[#E67E22]" /> UGC Videos ({ugcVideos.length})
+          </button>
+
+          <button
             onClick={() => setActiveTab("reviews")}
             className={`px-5 py-2.5 rounded-full font-extrabold text-xs uppercase tracking-wider inline-flex items-center gap-2 transition-all ${activeTab === "reviews"
               ? "bg-[#0E382E] text-white shadow-md"
               : "bg-white text-[#0E382E] hover:bg-[#E8F1E9]"
               }`}
           >
-            <Video className="w-4 h-4 text-[#E67E22]" /> Customer Videos & Reviews
+            <MessageSquare className="w-4 h-4 text-[#E67E22]" /> Customer Reviews
             {unreadReviewsCount > 0 && (
               <span className="ml-1 px-2.5 py-0.5 text-[10px] font-black rounded-full bg-[#E67E22] text-white animate-pulse flex items-center gap-1 shadow-sm">
                 <span>{unreadReviewsCount}</span>
@@ -3836,17 +3961,153 @@ export const Admin: React.FC = () => {
           </div>
         )}
 
-        {/* Tab 8.5: Video Testimonials & Customer Reviews Management */}
+        {/* Tab 8.4: UGC Videos Showcase (Product Use Cases, Recipes & Benefits) */}
+        {activeTab === "ugc-videos" && (
+          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#74B487]/20 pb-5">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E67E22]/15 text-[#E67E22] text-[11px] font-black uppercase tracking-wider mb-1">
+                  <Film className="w-3.5 h-3.5" /> Product Use Cases & Benefits Section
+                </span>
+                <h3 className="text-xl font-extrabold text-[#0E382E] flex items-center gap-2">
+                  UGC Videos Hub ({ugcVideos.length})
+                </h3>
+                <p className="text-xs text-[#1F684B] mt-0.5">
+                  Upload UGC videos explaining use cases, recipes, and product benefits. All videos play directly inline on the Homepage and Product pages.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fetchUgcVideos(true)}
+                  className="px-3.5 py-2.5 border border-[#74B487]/40 text-[#0E382E] hover:bg-[#E8F1E9] text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingUgcVideos ? "animate-spin" : ""}`} /> Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={openNewUgcVideoModal}
+                  className="px-5 py-2.5 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Upload UGC Video
+                </button>
+              </div>
+            </div>
+
+            {isLoadingUgcVideos && ugcVideos.length === 0 ? (
+              <div className="py-12 text-center text-[#1F684B] flex flex-col items-center gap-2">
+                <Loader2 className="w-7 h-7 animate-spin text-[#E67E22]" />
+                <span className="text-xs font-semibold">Loading UGC videos from database...</span>
+              </div>
+            ) : ugcVideos.length === 0 ? (
+              <div className="p-12 text-center bg-[#F6F5F0] rounded-2xl border-2 border-dashed border-[#74B487]/40 space-y-4">
+                <div className="w-14 h-14 rounded-full bg-[#E8F1E9] flex items-center justify-center mx-auto text-[#0E382E]">
+                  <Video className="w-7 h-7 text-[#E67E22]" />
+                </div>
+                <div>
+                  <h4 className="text-base font-extrabold text-[#0E382E]">No UGC Videos Uploaded Yet</h4>
+                  <p className="text-xs text-[#1F684B] max-w-md mx-auto mt-1">
+                    Upload your product benefit videos, how-to-use clips, or customer reels here — they will play directly on your storefront without any popup barriers.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openNewUgcVideoModal}
+                  className="px-5 py-2.5 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-extrabold rounded-xl transition-all inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Upload First UGC Video
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {ugcVideos.map((vid) => {
+                  const ytEmbed = getYouTubeEmbedUrl(vid.video_url);
+                  const isActive = vid.is_active === undefined ? true : Boolean(vid.is_active);
+                  return (
+                    <div
+                      key={vid.id}
+                      className="bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 overflow-hidden flex flex-col justify-between shadow-2xs"
+                    >
+                      <div>
+                        <div className="relative aspect-video bg-black overflow-hidden">
+                          {ytEmbed ? (
+                            <iframe
+                              src={ytEmbed}
+                              title={vid.title}
+                              className="w-full h-full"
+                              allowFullScreen
+                            />
+                          ) : (
+                            <video
+                              src={vid.video_url}
+                              poster={vid.poster_url || undefined}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-contain"
+                            />
+                          )}
+                          <span
+                            className={`absolute top-2.5 right-2.5 text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${
+                              isActive ? "bg-emerald-600 text-white" : "bg-stone-600 text-white"
+                            }`}
+                          >
+                            {isActive ? "Live on Site" : "Hidden"}
+                          </span>
+                        </div>
+
+                        <div className="p-4 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider">
+                            <span className="text-[#E67E22]">{vid.category_tag || "Use Case & Benefits"}</span>
+                            <span className="text-stone-500">Order: {vid.display_order ?? 1}</span>
+                          </div>
+                          <h4 className="text-sm font-extrabold text-[#0E382E] leading-snug">{vid.title}</h4>
+                          {vid.description && (
+                            <p className="text-xs text-[#1F684B] line-clamp-2">{vid.description}</p>
+                          )}
+                          <p className="text-[11px] font-bold text-[#0E382E] pt-1">
+                            Product: {vid.product_name || "All DUST Products"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="p-4 pt-0 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditUgcVideoModal(vid)}
+                          className="flex-1 px-3 py-2 bg-[#0E382E] hover:bg-[#E67E22] text-white text-xs font-extrabold rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" /> Edit Video
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUgcVideo(vid.id)}
+                          className="px-3 py-2 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-extrabold rounded-xl transition-colors cursor-pointer"
+                          title="Delete UGC Video"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 8.5: Customer Written & Photo Reviews Management */}
         {activeTab === "reviews" && (
           <div className="bg-white p-8 rounded-3xl border border-[#74B487]/40 shadow-sm space-y-8">
             {/* Header & Controls */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
                 <h3 className="text-xl font-extrabold text-[#0E382E] flex items-center gap-2">
-                  <Video className="w-5 h-5 text-[#E67E22]" /> Customer Reviews & Video Stories Hub
+                  <MessageSquare className="w-5 h-5 text-[#E67E22]" /> Customer Reviews Hub (Written & Photo Messages)
                 </h3>
                 <p className="text-xs text-[#1F684B]">
-                  Manage real customer feedback, add product video testimonials, and publish verified reviews directly to the website.
+                  Manage written customer messages and photo reviews. (Upload product showcase & benefit videos under the UGC Videos tab.)
                 </p>
               </div>
 
@@ -3864,7 +4125,7 @@ export const Admin: React.FC = () => {
                 <button
                   onClick={resetToDefaults}
                   className="px-4 py-2 border border-[#74B487]/40 text-[#0E382E] hover:bg-[#E8F1E9] text-xs font-bold rounded-xl transition-colors"
-                  title="Restore initial seed testimonials"
+                  title="Restore initial seed reviews"
                 >
                   Reset Defaults
                 </button>
@@ -3872,7 +4133,7 @@ export const Admin: React.FC = () => {
                   onClick={openNewReviewModal}
                   className="btn-dust-orange px-5 py-2.5 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl inline-flex items-center gap-2 shadow-sm hover:shadow-md"
                 >
-                  <Plus className="w-4 h-4" /> Add Video / Review
+                  <Plus className="w-4 h-4" /> Add Customer Review
                 </button>
               </div>
             </div>
@@ -3881,7 +4142,7 @@ export const Admin: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div className="p-4 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 text-center space-y-1">
                 <span className="text-[10px] uppercase font-bold text-stone-500">Total Reviews</span>
-                <p className="text-2xl font-black text-[#0E382E]">{testimonials.length}</p>
+                <p className="text-2xl font-black text-[#0E382E]">{writtenTestimonials.length}</p>
               </div>
               <div className="p-4 bg-[#E8F1E9] rounded-2xl border border-[#74B487]/40 text-center space-y-1">
                 <span className="text-[10px] uppercase font-bold text-[#1F684B]">New Unread</span>
@@ -3895,13 +4156,13 @@ export const Admin: React.FC = () => {
               <div className="p-4 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 text-center space-y-1">
                 <span className="text-[10px] uppercase font-bold text-stone-500">Live on Site</span>
                 <p className="text-2xl font-black text-[#25D366]">
-                  {testimonials.filter((t) => t.isApproved).length}
+                  {writtenTestimonials.filter((t) => t.isApproved).length}
                 </p>
               </div>
               <div className="p-4 bg-[#F6F5F0] rounded-2xl border border-[#74B487]/30 text-center space-y-1">
-                <span className="text-[10px] uppercase font-bold text-stone-500">Video Stories</span>
+                <span className="text-[10px] uppercase font-bold text-stone-500">Photo Reviews</span>
                 <p className="text-2xl font-black text-[#0E382E]">
-                  {testimonials.filter((t) => t.mediaType === "video").length}
+                  {writtenTestimonials.filter((t) => t.mediaType === "image").length}
                 </p>
               </div>
             </div>
@@ -3912,7 +4173,7 @@ export const Admin: React.FC = () => {
                 <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
                 <input
                   type="text"
-                  placeholder="Search by customer name, city, or title..."
+                  placeholder="Search by customer name, city, or message..."
                   value={reviewSearch}
                   onChange={(e) => setReviewSearch(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl text-[#0E382E] focus:outline-none focus:border-[#E67E22]"
@@ -3924,9 +4185,9 @@ export const Admin: React.FC = () => {
                 onChange={(e) => setReviewTypeFilter(e.target.value as any)}
                 className="p-2 bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl font-bold text-[#0E382E]"
               >
-                <option value="all">All Types</option>
-                <option value="video">Videos Only</option>
-                <option value="text">Text Reviews Only</option>
+                <option value="all">All Messages</option>
+                <option value="text">Text Only</option>
+                <option value="image">With Customer Photo</option>
               </select>
 
               <select
@@ -3945,10 +4206,10 @@ export const Admin: React.FC = () => {
 
             {/* Testimonials List */}
             <div className="space-y-4">
-              {testimonials
+              {writtenTestimonials
                 .filter((t) => {
-                  if (reviewTypeFilter === "video" && t.mediaType !== "video") return false;
-                  if (reviewTypeFilter === "text" && t.mediaType === "video") return false;
+                  if (reviewTypeFilter === "image" && t.mediaType !== "image") return false;
+                  if (reviewTypeFilter === "text" && t.mediaType !== "text") return false;
                   if (reviewProductFilter !== "all" && t.productSlug !== reviewProductFilter) return false;
                   if (reviewSearch) {
                     const q = reviewSearch.toLowerCase();
@@ -3968,35 +4229,7 @@ export const Admin: React.FC = () => {
                   >
                     {/* Left: Thumbnail & Details */}
                     <div className="flex gap-4 items-start">
-                      {/* Video Thumbnail, Photo Thumbnail, or Text Icon */}
-                      {t.mediaType === "video" ? (
-                        <div
-                          onClick={() => t.videoUrl && setPreviewVideoUrl(t.videoUrl)}
-                          className="relative w-24 h-24 rounded-xl overflow-hidden bg-black shrink-0 cursor-pointer border border-[#74B487]/40 group shadow-xs"
-                        >
-                          {t.videoPoster ? (
-                            <img
-                              src={t.videoPoster}
-                              alt={t.customerName}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center bg-[#0E382E]">
-                              <Film className="w-6 h-6 text-[#E67E22]" />
-                            </div>
-                          )}
-                          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                            <div className="w-8 h-8 rounded-full bg-[#E67E22] text-white flex items-center justify-center shadow-md group-hover:scale-110 transition-transform">
-                              <Play className="w-4 h-4 fill-current stroke-none ml-0.5" />
-                            </div>
-                          </div>
-                          {t.videoDuration && (
-                            <span className="absolute bottom-1 right-1 text-[9px] font-bold text-white bg-black/70 px-1 rounded">
-                              {t.videoDuration}
-                            </span>
-                          )}
-                        </div>
-                      ) : t.mediaType === "image" && t.videoPoster ? (
+                      {t.mediaType === "image" && t.videoPoster ? (
                         <div className="w-20 h-20 rounded-xl overflow-hidden bg-white shrink-0 border border-[#74B487]/40 shadow-xs">
                           <img
                             src={t.videoPoster}
@@ -4028,11 +4261,7 @@ export const Admin: React.FC = () => {
                             </span>
                           )}
                           <span className="text-[10px] font-bold text-[#E67E22] bg-white px-2 py-0.5 rounded-full border border-[#E67E22]/30">
-                            {t.mediaType === "video"
-                              ? "🎥 Video Story"
-                              : t.mediaType === "image"
-                              ? "📷 Photo Review"
-                              : "📝 Written Review"}
+                            {t.mediaType === "image" ? "📷 Photo Review" : "📝 Written Review"}
                           </span>
                         </div>
 
@@ -5008,13 +5237,231 @@ export const Admin: React.FC = () => {
         </div>
       )}
 
-      {/* Add / Edit Customer Testimonial Modal */}
+      {/* Add / Edit UGC Video Modal */}
+      {isUgcModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs overflow-y-auto animate-fade-in">
+          <div className="relative w-full max-w-2xl bg-white rounded-3xl p-6 sm:p-8 border border-[#74B487]/40 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-[#74B487]/20 pb-4">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#E67E22] bg-[#E67E22]/15 px-2.5 py-0.5 rounded-full">
+                  {editingUgcVideo ? "Edit UGC Video" : "Upload New UGC Video"}
+                </span>
+                <h3 className="text-xl font-extrabold text-[#0E382E] mt-1">
+                  {editingUgcVideo ? "Edit UGC Video (Use Cases & Benefits)" : "Upload UGC Video"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsUgcModalOpen(false)}
+                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveUgcVideo} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Video Title *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. How to Make 5-Min Ragi Laddoos"
+                    value={ugcForm.title}
+                    onChange={(e) => setUgcForm({ ...ugcForm, title: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Category Tag</label>
+                  <select
+                    value={ugcForm.category_tag}
+                    onChange={(e) => setUgcForm({ ...ugcForm, category_tag: e.target.value })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-bold"
+                  >
+                    <option value="Use Case & Benefits">Use Case & Benefits</option>
+                    <option value="Recipe & How to Use">Recipe & How to Use</option>
+                    <option value="Product Benefits">Product Benefits</option>
+                    <option value="Creator / UGC Reel">Creator / UGC Reel</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#0E382E] uppercase mb-1">Product Linked</label>
+                <select
+                  value={ugcForm.product_slug}
+                  onChange={(e) => setUgcForm({ ...ugcForm, product_slug: e.target.value })}
+                  className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-bold"
+                >
+                  <option value="all">All DUST Products (Shown Everywhere)</option>
+                  {productsList.map((p) => (
+                    <option key={p.slug} value={p.slug}>
+                      {p.name} ({p.netWeight})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#0E382E] uppercase mb-1">
+                  Short Description (Use Case / Key Benefits)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Explain what benefits or use-case this video demonstrates..."
+                  value={ugcForm.description}
+                  onChange={(e) => setUgcForm({ ...ugcForm, description: e.target.value })}
+                  className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-3 text-[#0E382E] font-semibold"
+                />
+              </div>
+
+              {/* Video File Upload & Preview */}
+              <div className="space-y-3 p-4 bg-[#E8F1E9]/50 rounded-2xl border border-[#74B487]/40">
+                <label className="block font-bold text-[#0E382E] uppercase">
+                  Upload Video File (MP4, WebM, MOV) or Paste Link (YouTube / Shorts / Direct URL) *
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={`cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                      isUploadingUgcVideo
+                        ? "bg-stone-300 text-stone-600 cursor-not-allowed"
+                        : "bg-[#0E382E] text-white hover:bg-[#164d40]"
+                    }`}
+                  >
+                    {isUploadingUgcVideo ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-[#E67E22]" />
+                        <span>Uploading Video...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Video className="w-4 h-4 text-[#E67E22]" />
+                        <span>Upload Video from Device (Max 50 MB)</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,video/*"
+                      disabled={isUploadingUgcVideo}
+                      onChange={handleUgcVideoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {ugcForm.video_url && (
+                    <button
+                      type="button"
+                      onClick={() => setUgcForm({ ...ugcForm, video_url: "" })}
+                      className="px-3 py-2.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-xl font-bold"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  placeholder="/uploads/video.mp4 or https://youtube.com/shorts/..."
+                  value={ugcForm.video_url}
+                  onChange={(e) => setUgcForm({ ...ugcForm, video_url: e.target.value })}
+                  className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-mono text-[11px]"
+                />
+
+                {ugcForm.video_url && (
+                  <div className="rounded-xl overflow-hidden bg-black border border-[#74B487]/30 aspect-video flex items-center justify-center">
+                    {getYouTubeEmbedUrl(ugcForm.video_url) ? (
+                      <iframe
+                        src={getYouTubeEmbedUrl(ugcForm.video_url)!}
+                        title="UGC Video Preview"
+                        className="w-full h-full"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <video
+                        src={ugcForm.video_url}
+                        poster={ugcForm.poster_url || undefined}
+                        controls
+                        playsInline
+                        className="w-full h-full object-contain"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Optional Poster Image</label>
+                  <label className="cursor-pointer bg-[#F6F5F0] border border-[#74B487]/40 hover:bg-[#E8F1E9] text-[#0E382E] px-3 py-2.5 rounded-xl font-bold inline-flex items-center gap-1.5 w-full justify-center">
+                    <Upload className="w-3.5 h-3.5 text-[#E67E22]" />
+                    <span>{isUploadingUgcPoster ? "Uploading..." : "Upload Poster"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isUploadingUgcPoster}
+                      onChange={handleUgcPosterUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <div>
+                  <label className="block font-bold text-[#0E382E] uppercase mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={ugcForm.display_order}
+                    onChange={(e) => setUgcForm({ ...ugcForm, display_order: Number(e.target.value) || 1 })}
+                    className="w-full bg-[#F6F5F0] border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-bold"
+                  />
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer font-bold text-[#0E382E] pt-4">
+                  <input
+                    type="checkbox"
+                    checked={ugcForm.is_active}
+                    onChange={(e) => setUgcForm({ ...ugcForm, is_active: e.target.checked })}
+                    className="w-4 h-4 accent-[#0E382E]"
+                  />
+                  <span>Live on Storefront</span>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-[#74B487]/20">
+                <button
+                  type="button"
+                  onClick={() => setIsUgcModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-bold hover:bg-stone-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingUgcVideo || isUploadingUgcVideo || isUploadingUgcPoster}
+                  className="px-6 py-2.5 rounded-xl bg-[#0E382E] hover:bg-[#E67E22] text-white font-black uppercase tracking-wider shadow-md inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  {isSavingUgcVideo ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" /> Save UGC Video
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Customer Written Review Modal */}
       {isReviewModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs">
           <div className="relative w-full max-w-lg bg-white rounded-3xl p-8 space-y-5 border border-[#74B487]/50 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-2xl font-extrabold text-[#0E382E]">
-                {editingTestimonial ? "Edit Customer Review / Story" : "Add Customer Video / Review"}
+                {editingTestimonial ? "Edit Customer Review" : "Add Customer Review"}
               </h3>
               <button
                 onClick={() => setIsReviewModalOpen(false)}
@@ -5025,22 +5472,22 @@ export const Admin: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveReview} className="space-y-4 text-xs">
-              {/* Media Type Selection */}
+              {/* Media Type Selection (Written Message or Photo Message) */}
               <div>
                 <label className="block font-bold text-[#0E382E] uppercase mb-1">
-                  Format / Media Type *
+                  Review Format *
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setTMediaType("video")}
+                    onClick={() => setTMediaType("text")}
                     className={`py-2.5 px-2 rounded-xl border text-center font-bold flex items-center justify-center gap-1.5 text-[11px] ${
-                      tMediaType === "video"
+                      tMediaType === "text"
                         ? "bg-[#0E382E] text-white border-[#0E382E]"
                         : "bg-[#F6F5F0] text-[#0E382E] border-[#74B487]/40"
                     }`}
                   >
-                    <Video className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 🎥 Video
+                    <MessageSquare className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 📝 Text Message
                   </button>
                   <button
                     type="button"
@@ -5051,18 +5498,7 @@ export const Admin: React.FC = () => {
                         : "bg-[#F6F5F0] text-[#0E382E] border-[#74B487]/40"
                     }`}
                   >
-                    <ImageIcon className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 📷 Photo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTMediaType("text")}
-                    className={`py-2.5 px-2 rounded-xl border text-center font-bold flex items-center justify-center gap-1.5 text-[11px] ${
-                      tMediaType === "text"
-                        ? "bg-[#0E382E] text-white border-[#0E382E]"
-                        : "bg-[#F6F5F0] text-[#0E382E] border-[#74B487]/40"
-                    }`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 📝 Text
+                    <ImageIcon className="w-3.5 h-3.5 text-[#E67E22] shrink-0" /> 📷 Photo + Message
                   </button>
                 </div>
               </div>
@@ -5137,159 +5573,6 @@ export const Admin: React.FC = () => {
                   ))}
                 </div>
               </div>
-
-              {/* Video Upload & URL + Poster (if video) */}
-              {tMediaType === "video" && (
-                <div className="space-y-3 p-4 bg-[#E8F1E9]/50 rounded-2xl border border-[#74B487]/40">
-                  <div className="space-y-2">
-                    <label className="block font-bold text-[#0E382E] uppercase">
-                      Video File Upload or Link (MP4, MOV, WebM, YouTube, Reel) *
-                    </label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label
-                        className={`cursor-pointer inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
-                          isUploadingReviewVideo
-                            ? "bg-stone-300 text-stone-600 cursor-not-allowed"
-                            : "bg-[#0E382E] text-white hover:bg-[#164d40]"
-                        }`}
-                      >
-                        {isUploadingReviewVideo ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin text-[#E67E22]" />
-                            <span>Uploading Video...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Video className="w-4 h-4 text-[#E67E22]" />
-                            <span>Upload Video from Device</span>
-                          </>
-                        )}
-                        <input
-                          type="file"
-                          accept="video/mp4,video/webm,video/quicktime,video/*"
-                          disabled={isUploadingReviewVideo}
-                          onChange={handleReviewVideoUpload}
-                          className="hidden"
-                        />
-                      </label>
-                      <span className="text-[11px] text-stone-500 font-medium">or paste link below (Max 50 MB)</span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        required
-                        placeholder="https://.../video.mp4, YouTube link, or /uploads/..."
-                        value={tVideoUrl}
-                        onChange={(e) => setTVideoUrl(e.target.value)}
-                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
-                      />
-                      {tVideoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setTVideoUrl("")}
-                          className="px-2.5 py-2 bg-stone-100 hover:bg-red-50 text-stone-600 hover:text-red-600 rounded-xl text-xs font-bold border border-stone-200 transition-colors flex items-center gap-1 shrink-0"
-                          title="Clear video"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          <span>Clear</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {tVideoUrl && !tVideoUrl.includes("youtube") && !tVideoUrl.includes("youtu.be") && !tVideoUrl.includes("instagram.com") && (
-                      <div className="rounded-xl overflow-hidden bg-black border border-[#74B487]/30 max-h-40 flex items-center justify-center">
-                        <video src={tVideoUrl} controls className="w-full max-h-40 object-contain" />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-bold text-[#0E382E] uppercase mb-1">
-                        Video Duration
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. 0:45"
-                        value={tVideoDuration}
-                        onChange={(e) => setTVideoDuration(e.target.value)}
-                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-[#0E382E] uppercase mb-1">
-                        Poster Image (Optional)
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <label className={`cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
-                          isUploadingReviewPoster
-                            ? "bg-stone-300 text-stone-600 cursor-not-allowed"
-                            : "bg-[#0E382E] text-white hover:bg-[#164d40]"
-                        }`}>
-                          {isUploadingReviewPoster ? (
-                            <>
-                              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E67E22]" />
-                              <span>Uploading...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Upload className="w-3.5 h-3.5 text-[#E67E22]" />
-                              <span>Upload from Device</span>
-                            </>
-                          )}
-                          <input
-                            type="file"
-                            accept="image/*"
-                            disabled={isUploadingReviewPoster}
-                            onChange={handleReviewPosterUpload}
-                            className="hidden"
-                          />
-                        </label>
-                        <span className="text-[11px] text-stone-500 font-medium">or paste link</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Poster Image URL Input & Preview */}
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="Poster Image URL (or upload from device above)"
-                        value={tVideoPoster}
-                        onChange={(e) => setTVideoPoster(e.target.value)}
-                        className="w-full bg-white border border-[#74B487]/40 rounded-xl p-2.5 text-[#0E382E] font-semibold text-xs"
-                      />
-                      {tVideoPoster && (
-                        <button
-                          type="button"
-                          onClick={() => setTVideoPoster("")}
-                          className="px-2.5 py-2 bg-stone-100 hover:bg-red-50 text-stone-600 hover:text-red-600 rounded-xl text-xs font-bold border border-stone-200 transition-colors flex items-center gap-1 shrink-0"
-                          title="Remove poster"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          <span>Clear</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {tVideoPoster && (
-                      <div className="flex items-center gap-3 p-2 bg-white/80 rounded-xl border border-[#74B487]/30">
-                        <img
-                          src={tVideoPoster}
-                          alt="Poster preview"
-                          className="w-12 h-12 object-cover rounded-lg border border-[#74B487]/40 shadow-sm"
-                        />
-                        <div className="text-xs text-[#0E382E] overflow-hidden">
-                          <p className="font-bold text-[#0E382E]">Poster Preview</p>
-                          <p className="text-[11px] text-stone-500 truncate max-w-xs">{tVideoPoster}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
 
               {/* Photo Review Upload (if image) */}
               {tMediaType === "image" && (
