@@ -50,57 +50,61 @@ export const Wishlist: React.FC = () => {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
           {savedProducts.map((product) => (
             <div
               key={product.id}
-              className="bg-white rounded-3xl border border-[#74B487]/40 p-6 space-y-4 flex flex-col justify-between shadow-xs hover:shadow-xl transition-all"
+              className="bg-white rounded-2xl border border-[#74B487]/40 p-3 sm:p-4 space-y-2.5 flex flex-col justify-between shadow-xs hover:shadow-lg transition-all"
             >
-              <div className="relative h-64 bg-white p-4 rounded-2xl border border-[#74B487]/30 flex items-center justify-center">
-                <img
-                  src={product.images[0]?.src || product.storyImage}
-                  alt={product.name}
-                  className="max-h-full max-w-full object-contain"
-                />
+              <div className="relative h-40 sm:h-48 lg:h-52 bg-white p-3 rounded-xl border border-[#74B487]/25 flex items-center justify-center">
+                <Link to={`/product/${product.slug}`} className="w-full h-full flex items-center justify-center">
+                  <img
+                    src={product.images[0]?.src || product.storyImage}
+                    alt={product.name}
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </Link>
                 <button
                   onClick={() => toggleWishlist(product.id)}
-                  className="absolute top-3 right-3 p-2 bg-red-50 text-red-500 rounded-full border border-red-200"
+                  className="absolute top-2 right-2 p-1.5 bg-red-50 text-red-500 rounded-full border border-red-200"
                   aria-label="Remove from wishlist"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="space-y-2">
-                <span className="text-[10px] uppercase text-[#E67E22] font-extrabold">
+              <div className="space-y-1">
+                <span className="text-[9px] sm:text-[10px] uppercase text-[#E67E22] font-extrabold block truncate">
                   {product.categoryLabel}
                 </span>
-                <h3 className="text-lg font-extrabold text-[#0E382E]">
-                  {product.name}
-                </h3>
-                <div className="flex justify-between items-baseline pt-2">
-                  <span className="text-xs text-stone-500 font-medium">
+                <Link to={`/product/${product.slug}`} className="block hover:text-[#E67E22] transition-colors">
+                  <h3 className="text-xs sm:text-sm md:text-base font-extrabold text-[#0E382E] leading-snug line-clamp-2">
+                    {product.name}
+                  </h3>
+                </Link>
+                <div className="flex justify-between items-baseline pt-1">
+                  <span className="text-[10px] sm:text-xs text-stone-500 font-medium">
                     {product.netWeight}
                   </span>
-                  <span className="text-lg font-extrabold text-[#0E382E]">
+                  <span className="text-sm sm:text-lg font-extrabold text-[#0E382E]">
                     {product.priceDisplay}
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex items-center gap-1.5 pt-1">
                 <button
                   onClick={() => addToCart(product)}
-                  className="flex-1 py-2.5 btn-dust-orange text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 shadow-xs"
+                  className="flex-1 py-2 btn-dust-orange text-white font-extrabold text-[10px] sm:text-[11px] uppercase tracking-wider rounded-lg transition-colors flex items-center justify-center gap-1 shadow-xs cursor-pointer"
                 >
-                  <ShoppingBag className="w-4 h-4" /> Add to Cart
+                  <ShoppingBag className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Add
                 </button>
                 <button
                   onClick={() => handleBuyNow(product)}
                   data-cursor="BUY"
-                  className="px-3.5 py-2.5 bg-[#0E382E] hover:bg-[#1F684B] text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-colors shadow-xs flex items-center gap-1"
+                  className="flex-1 py-2 bg-[#0E382E] hover:bg-[#1F684B] text-white font-extrabold text-[10px] sm:text-[11px] uppercase tracking-wider rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Zap className="w-3.5 h-3.5 text-[#E67E22]" /> Buy Now
+                  <Zap className="w-3 h-3 text-[#E67E22]" /> Buy
                 </button>
               </div>
             </div>

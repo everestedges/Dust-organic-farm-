@@ -291,7 +291,7 @@ export const Home: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
           {products.map((product) => {
             const inWishlist = isInWishlist(product.id);
             const mainImg = product.images[0]?.src ?? product.storyImage;
@@ -300,51 +300,53 @@ export const Home: React.FC = () => {
             return (
               <div
                 key={product.id}
-                className="group relative bg-white rounded-3xl border border-[#74B487]/40 overflow-hidden hover:border-[#E67E22] transition-all duration-500 flex flex-col justify-between shadow-sm hover:shadow-xl"
+                className="group relative bg-white rounded-2xl border border-[#74B487]/40 overflow-hidden hover:border-[#E67E22] transition-all duration-300 flex flex-col justify-between shadow-xs hover:shadow-lg"
                 data-cursor="BUY"
               >
                 {/* Image Container with Hover Swap */}
-                <div className="relative h-[360px] sm:h-[400px] bg-white p-8 flex items-center justify-center overflow-hidden border-b border-[#74B487]/30">
-                  <img
-                    src={mainImg}
-                    alt={product.name}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-contain transition-all duration-700 group-hover:scale-105 group-hover:opacity-0"
-                  />
-                  <img
-                    src={secondaryImg}
-                    alt={`${product.name} detail`}
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 w-full h-full object-contain p-8 transition-all duration-700 opacity-0 group-hover:opacity-100 group-hover:scale-105"
-                  />
+                <div className="relative h-40 sm:h-48 lg:h-52 bg-white p-3 sm:p-4 flex items-center justify-center overflow-hidden border-b border-[#74B487]/25">
+                  <Link to={`/product/${product.slug}`} className="w-full h-full flex items-center justify-center">
+                    <img
+                      src={mainImg}
+                      alt={product.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-contain transition-all duration-500 group-hover:scale-105 group-hover:opacity-0"
+                    />
+                    <img
+                      src={secondaryImg}
+                      alt={`${product.name} detail`}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 w-full h-full object-contain p-3 sm:p-4 transition-all duration-500 opacity-0 group-hover:opacity-100 group-hover:scale-105"
+                    />
+                  </Link>
 
                   {/* Wishlist Button */}
                   <button
                     onClick={() => toggleWishlist(product.id)}
-                    className={`absolute top-4 right-4 p-3 rounded-full border transition-colors shadow-xs ${inWishlist
+                    className={`absolute top-2 right-2 p-1.5 sm:p-2 rounded-full border transition-colors shadow-xs z-10 ${inWishlist
                       ? "bg-red-50 border-red-200 text-red-500"
-                      : "bg-white border-[#74B487]/40 text-[#0E382E] hover:text-[#E67E22]"
+                      : "bg-white/95 border-[#74B487]/40 text-[#0E382E] hover:text-[#E67E22]"
                       }`}
                     aria-label="Wishlist"
                   >
-                    <Heart className="w-4 h-4 fill-current" />
+                    <Heart className="w-3.5 h-3.5 fill-current" />
                   </button>
 
                   {/* Offer / Category Pill */}
-                  <div className="absolute bottom-4 left-4 flex gap-2 flex-wrap">
+                  <div className="absolute bottom-2 left-2 right-2 flex gap-1 flex-wrap pointer-events-none">
                     {product.stock !== undefined && product.stock <= 0 ? (
-                      <span className="bg-red-600 text-white text-[10px] uppercase font-black tracking-widest px-3 py-1 rounded-full shadow-xs">
+                      <span className="bg-red-600 text-white text-[8px] sm:text-[9px] uppercase font-black tracking-wider px-2 py-0.5 rounded-full shadow-xs">
                         SOLD OUT
                       </span>
                     ) : (
-                      <span className="badge-orange text-[10px] uppercase font-extrabold tracking-widest px-3 py-1 rounded-full shadow-xs">
+                      <span className="badge-orange text-[8px] sm:text-[9px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full shadow-xs truncate max-w-full">
                         {product.categoryLabel}
                       </span>
                     )}
                     {product.bestSeller && (
-                      <span className="bg-[#0E382E] text-white text-[10px] uppercase font-extrabold tracking-widest px-3 py-1 rounded-full shadow-xs">
+                      <span className="hidden sm:inline-block bg-[#0E382E] text-white text-[8px] sm:text-[9px] uppercase font-extrabold tracking-wider px-2 py-0.5 rounded-full shadow-xs">
                         BEST SELLER
                       </span>
                     )}
@@ -352,18 +354,18 @@ export const Home: React.FC = () => {
                 </div>
 
                 {/* Card Content */}
-                <div className="p-8 space-y-6">
-                  <div>
-                    <div className="flex justify-between items-baseline">
-                      <span className="text-xs font-bold text-[#1F684B]">
+                <div className="p-3 sm:p-4 flex flex-col justify-between flex-1 space-y-2.5">
+                  <div className="space-y-1">
+                    <div className="flex justify-between items-baseline gap-1">
+                      <span className="text-[10px] sm:text-xs font-bold text-[#1F684B] truncate">
                         {product.netWeight}
                       </span>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-2xl font-extrabold text-[#0E382E]">
+                      <div className="flex items-baseline gap-1.5 shrink-0">
+                        <span className="text-sm sm:text-lg font-extrabold text-[#0E382E]">
                           {product.priceDisplay}
                         </span>
                         {product.originalPriceDisplay && (
-                          <span className="text-xs line-through text-stone-400 font-semibold">
+                          <span className="text-[10px] sm:text-xs line-through text-stone-400 font-semibold">
                             {product.originalPriceDisplay}
                           </span>
                         )}
@@ -372,71 +374,55 @@ export const Home: React.FC = () => {
 
                     <Link
                       to={`/product/${product.slug}`}
-                      className="block group-hover:text-[#E67E22] transition-colors mt-2"
+                      className="block group-hover:text-[#E67E22] transition-colors"
                     >
-                      <h3 className="text-2xl font-extrabold text-[#0E382E]">
+                      <h3 className="text-xs sm:text-sm md:text-base font-extrabold text-[#0E382E] leading-snug line-clamp-2">
                         {product.name}
                       </h3>
                     </Link>
 
-                    <p className="text-xs italic text-[#E67E22] mt-1 font-semibold">
-                      "{product.subtitle || product.pitch}"
+                    <p className="text-[10px] sm:text-[11px] italic text-[#E67E22] font-semibold line-clamp-1">
+                      {product.subtitle || product.pitch}
                     </p>
-                  </div>
-
-                  <p className="text-xs text-stone-600 line-clamp-3 leading-relaxed font-normal">
-                    {product.description[0]}
-                  </p>
-
-                  {/* Claims List */}
-                  <div className="space-y-1.5 pt-2">
-                    {product.claims.slice(0, 2).map((claim, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-2 text-xs text-[#0E382E] font-medium"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#E67E22] shrink-0" />
-                        <span className="line-clamp-1">{claim}</span>
-                      </div>
-                    ))}
                   </div>
 
                   {/* Actions */}
                   {product.stock !== undefined && product.stock <= 0 ? (
-                    <div className="pt-4 flex items-center gap-3">
+                    <div className="pt-1 flex items-center gap-1.5">
                       <button
                         disabled
-                        className="flex-1 py-3.5 bg-stone-200 text-stone-500 font-extrabold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 cursor-not-allowed border border-stone-300 shadow-xs"
+                        className="flex-1 py-2 bg-stone-200 text-stone-500 font-extrabold text-[10px] sm:text-[11px] uppercase tracking-wider rounded-lg flex items-center justify-center gap-1 cursor-not-allowed border border-stone-300"
                       >
                         Out of Stock
                       </button>
                       <Link
                         to={`/product/${product.slug}`}
-                        className="p-3.5 bg-[#F6F5F0] border border-[#74B487]/40 text-[#0E382E] hover:text-[#E67E22] hover:border-[#E67E22] rounded-xl transition-colors"
+                        className="hidden sm:inline-flex p-2 bg-[#F6F5F0] border border-[#74B487]/40 text-[#0E382E] hover:text-[#E67E22] hover:border-[#E67E22] rounded-lg transition-colors"
                       >
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   ) : (
-                    <div className="pt-4 flex items-center gap-3">
+                    <div className="pt-1 flex items-center gap-1.5">
                       <button
                         onClick={() => addToCart(product)}
-                        className="flex-1 py-3.5 btn-dust-orange text-white font-extrabold text-xs uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 shadow-sm"
+                        className="flex-1 py-2 btn-dust-orange text-white font-extrabold text-[10px] sm:text-[11px] uppercase tracking-wider rounded-lg flex items-center justify-center gap-1 shadow-xs cursor-pointer"
                       >
-                        <ShoppingBag className="w-4 h-4" /> Add to Cart
+                        <ShoppingBag className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Add
                       </button>
                       <button
                         onClick={() => handleBuyNow(product)}
                         data-cursor="BUY"
-                        className="px-4 py-3.5 bg-[#E8F1E9] hover:bg-[#74B487]/30 text-[#0E382E] font-extrabold text-xs uppercase tracking-wider rounded-xl transition-colors border border-[#74B487]/40 flex items-center gap-1"
+                        className="flex-1 py-2 bg-[#0E382E] hover:bg-[#1F684B] text-white font-extrabold text-[10px] sm:text-[11px] uppercase tracking-wider rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <Zap className="w-3.5 h-3.5 text-[#E67E22]" /> Buy Now
+                        <Zap className="w-3 h-3 text-[#E67E22]" /> Buy
                       </button>
                       <Link
                         to={`/product/${product.slug}`}
-                        className="p-3.5 bg-[#F6F5F0] border border-[#74B487]/40 text-[#0E382E] hover:text-[#E67E22] hover:border-[#E67E22] rounded-xl transition-colors"
+                        className="hidden sm:inline-flex p-2 bg-[#F6F5F0] border border-[#74B487]/40 text-[#0E382E] hover:text-[#E67E22] hover:border-[#E67E22] rounded-lg transition-colors"
+                        title="View Product Details"
                       >
-                        <ArrowUpRight className="w-4 h-4" />
+                        <ArrowUpRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
                   )}
