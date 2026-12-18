@@ -4,27 +4,34 @@ import { Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 import { useUpcomingBannersStore, UpcomingBanner } from "@/lib/upcoming-banners-store";
 
 export const UpcomingProductBanner: React.FC = () => {
-  const { banners, fetchBanners, isLoading } = useUpcomingBannersStore();
+  const { banners, fetchBanners } = useUpcomingBannersStore();
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    fetchBanners();
+    fetchBanners(false);
   }, [fetchBanners]);
+
+  const visibleBanners = (banners || []).filter(
+    (b) =>
+      Boolean(b.image_url && b.image_url.trim()) &&
+      (b.is_active === undefined || Boolean(b.is_active))
+  );
 
   // Auto-rotate if multiple banners
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (visibleBanners.length <= 1) return;
     const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % banners.length);
+      setActiveIndex((prev) => (prev + 1) % visibleBanners.length);
     }, 5500);
     return () => clearInterval(timer);
-  }, [banners.length]);
+  }, [visibleBanners.length]);
 
-  if (!banners || banners.length === 0) {
+  if (visibleBanners.length === 0) {
     return null;
   }
 
-  const currentBanner: UpcomingBanner = (banners[activeIndex] ?? banners[0]) as UpcomingBanner;
+  const safeIdx = activeIndex % visibleBanners.length;
+  const currentBanner: UpcomingBanner = visibleBanners[safeIdx] as UpcomingBanner;
 
   const isVideoMedia = (url?: string) => {
     if (!url) return false;
@@ -81,17 +88,19 @@ export const UpcomingProductBanner: React.FC = () => {
         </Link>
 
         {/* Carousel Controls (when multiple banners exist) */}
-        {banners.length > 1 && (
+        {visibleBanners.length > 1 && (
           <>
             <button
-              onClick={() => setActiveIndex((prev) => (prev - 1 + banners.length) % banners.length)}
+              onClick={() =>
+                setActiveIndex((prev) => (prev - 1 + visibleBanners.length) % visibleBanners.length)
+              }
               aria-label="Previous banner"
               className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-[#E67E22] text-white flex items-center justify-center backdrop-blur-md border border-white/30 transition-all opacity-0 group-hover:opacity-100 cursor-pointer shadow-lg"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <button
-              onClick={() => setActiveIndex((prev) => (prev + 1) % banners.length)}
+              onClick={() => setActiveIndex((prev) => (prev + 1) % visibleBanners.length)}
               aria-label="Next banner"
               className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-[#E67E22] text-white flex items-center justify-center backdrop-blur-md border border-white/30 transition-all opacity-0 group-hover:opacity-100 cursor-pointer shadow-lg"
             >
@@ -100,12 +109,12 @@ export const UpcomingProductBanner: React.FC = () => {
 
             {/* Pagination Dots */}
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-black/50 px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/20">
-              {banners.map((_, idx) => (
+              {visibleBanners.map((_, idx) => (
                 <button
                   key={idx}
                   onClick={() => setActiveIndex(idx)}
                   className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                    activeIndex === idx ? "w-6 bg-[#E67E22]" : "w-2 bg-white/40 hover:bg-white/80"
+                    safeIdx === idx ? "w-6 bg-[#E67E22]" : "w-2 bg-white/40 hover:bg-white/80"
                   }`}
                   aria-label={`Go to slide ${idx + 1}`}
                 />

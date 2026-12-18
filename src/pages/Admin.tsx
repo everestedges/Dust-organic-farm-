@@ -1174,12 +1174,12 @@ export const Admin: React.FC = () => {
   const openNewUpcomingBannerModal = () => {
     setEditingUpcomingBanner(null);
     setUpcomingForm({
-      title: "Dragon Berry Blast Fruit Drink Powder",
-      subtitle: "Real Fruit Goodness • Instant Refreshment • Energizing & Reviving",
+      title: "",
+      subtitle: "",
       tagline: "COMING SOON",
-      launch_date: "Expected Launch: Q1 2027",
-      image_url: "/banners/dragon-berry-blast-upcoming.jpg",
-      description: "Pure dried dragon fruit, strawberries & blueberries drink powder. Just add water and shake.",
+      launch_date: "Launching Soon",
+      image_url: "",
+      description: "",
       cta_text: "Stay Tuned",
       cta_link: "/contact",
       display_order: upcomingBanners.length + 1,
