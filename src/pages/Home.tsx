@@ -43,7 +43,13 @@ import {
 export const Home: React.FC = () => {
   const navigate = useNavigate();
   const { products, fetchProducts } = useProductsStore();
-  const [introFinished, setIntroFinished] = useState(false);
+  const [introFinished, setIntroFinished] = useState(() => {
+    try {
+      return typeof sessionStorage !== "undefined" && sessionStorage.getItem("dust_intro_shown") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [activeHeroBannerIdx, setActiveHeroBannerIdx] = useState(0);
   const { addToCart, toggleWishlist, isInWishlist, setQuickViewProduct } =
     useCartStore();
@@ -65,11 +71,15 @@ export const Home: React.FC = () => {
   };
 
   useEffect(() => {
+    if (introFinished) return;
     const timer = setTimeout(() => {
       setIntroFinished(true);
+      try {
+        sessionStorage.setItem("dust_intro_shown", "1");
+      } catch {}
     }, 1200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [introFinished]);
 
   // Auto-rotate hero banners every 2.8 seconds
   useEffect(() => {

@@ -8,7 +8,7 @@ interface ProductsState {
   hasLoadedLive: boolean;
 
   // Actions
-  fetchProducts: () => Promise<void>;
+  fetchProducts: (force?: boolean) => Promise<void>;
   getProduct: (slugOrId: string | undefined) => Product | undefined;
   addProduct: (product: Product) => Promise<boolean>;
   updateProductPrice: (id: string, newPrice: number) => Promise<boolean>;
@@ -21,6 +21,10 @@ const API_BASE =
   typeof window !== "undefined" && window.location.hostname !== "localhost"
     ? "/api"
     : "http://localhost:5000/api";
+
+let inFlightProductsFetch: Promise<void> | null = null;
+let lastProductsFetchedAt = 0;
+const PRODUCTS_CACHE_TTL_MS = 60_000;
 
 const isLegacyDuplicate = (p: Product) =>
   ["2", "3", "4", "5"].includes(String(p.slug)) ||
@@ -48,80 +52,93 @@ export const useProductsStore = create<ProductsState>()(
       isLoading: false,
       hasLoadedLive: false,
 
-      fetchProducts: async () => {
-        set({ isLoading: true });
-        try {
-          const res = await fetch(`${API_BASE}/products`, { cache: "no-store" });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.success && Array.isArray(data.products)) {
-              const dbProducts: Product[] = data.products.filter((p: Product) => !isLegacyDuplicate(p));
-              const mergedMap = new Map<string, Product>();
+      fetchProducts: async (force = false) => {
+        if (!force && get().hasLoadedLive && Date.now() - lastProductsFetchedAt < PRODUCTS_CACHE_TTL_MS) {
+          return;
+        }
+        if (inFlightProductsFetch) {
+          return inFlightProductsFetch;
+        }
 
-              // Add defaults first
-              defaultProducts
-                .filter((p) => !isLegacyDuplicate(p))
-                .forEach((p) => {
-                  mergedMap.set(getProductKey(p), p);
+        inFlightProductsFetch = (async () => {
+          set({ isLoading: true });
+          try {
+            const res = await fetch(`${API_BASE}/products`, { cache: "no-store" });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.success && Array.isArray(data.products)) {
+                const dbProducts: Product[] = data.products.filter((p: Product) => !isLegacyDuplicate(p));
+                const mergedMap = new Map<string, Product>();
+
+                // Add defaults first
+                defaultProducts
+                  .filter((p) => !isLegacyDuplicate(p))
+                  .forEach((p) => {
+                    mergedMap.set(getProductKey(p), p);
+                  });
+
+                // Overlay DB products (preserve high-res bundled media for unedited legacy rows;
+                // respect any admin-customized or uploaded images verbatim)
+                const seenDbKeys = new Set<string>();
+                dbProducts.forEach((p) => {
+                  const key = getProductKey(p);
+                  // Because dbProducts is ordered by id DESC (newest first), skip older duplicate rows
+                  if (seenDbKeys.has(key)) return;
+                  seenDbKeys.add(key);
+
+                  const defaultItem = mergedMap.get(key);
+                  if (defaultItem) {
+                    const hasCustomUpload =
+                      Boolean(p.imagesCustomized) ||
+                      (Array.isArray(p.images) &&
+                        p.images.some(
+                          (img) =>
+                            img?.src &&
+                            (img.src.startsWith("/uploads/") || img.src.startsWith("http"))
+                        )) ||
+                      (p.storyImage &&
+                        (p.storyImage.startsWith("/uploads/") || p.storyImage.startsWith("http")));
+
+                    const validPrice = p.price && p.price > 0 ? p.price : defaultItem.price;
+                    const validPriceDisplay = p.price && p.price > 0 ? p.priceDisplay : defaultItem.priceDisplay;
+
+                    mergedMap.set(key, {
+                      ...defaultItem,
+                      ...p,
+                      price: validPrice,
+                      priceDisplay: validPriceDisplay,
+                      images: hasCustomUpload ? p.images : defaultItem.images,
+                      storyImage: hasCustomUpload ? p.storyImage : defaultItem.storyImage,
+                      posterImage: hasCustomUpload ? p.posterImage : defaultItem.posterImage,
+                      infographicImage: hasCustomUpload ? p.infographicImage : defaultItem.infographicImage,
+                    });
+                  } else {
+                    const fallback = p.slug.includes("paan") ? 299 : p.slug.includes("ragi") ? 229 : p.slug.includes("almond") ? 749 : p.slug.includes("cashew") ? 649 : p.slug.includes("shampoo") ? 246 : 299;
+                    const validPrice = p.price && p.price > 0 ? p.price : fallback;
+                    mergedMap.set(key, {
+                      ...p,
+                      price: validPrice,
+                      priceDisplay: p.price && p.price > 0 ? p.priceDisplay : `₹${validPrice}`,
+                    });
+                  }
                 });
 
-              // Overlay DB products (preserve high-res bundled media for unedited legacy rows;
-              // respect any admin-customized or uploaded images verbatim)
-              const seenDbKeys = new Set<string>();
-              dbProducts.forEach((p) => {
-                const key = getProductKey(p);
-                // Because dbProducts is ordered by id DESC (newest first), skip older duplicate rows
-                if (seenDbKeys.has(key)) return;
-                seenDbKeys.add(key);
-
-                const defaultItem = mergedMap.get(key);
-                if (defaultItem) {
-                  const hasCustomUpload =
-                    Boolean(p.imagesCustomized) ||
-                    (Array.isArray(p.images) &&
-                      p.images.some(
-                        (img) =>
-                          img?.src &&
-                          (img.src.startsWith("/uploads/") || img.src.startsWith("http"))
-                      )) ||
-                    (p.storyImage &&
-                      (p.storyImage.startsWith("/uploads/") || p.storyImage.startsWith("http")));
-
-                  const validPrice = p.price && p.price > 0 ? p.price : defaultItem.price;
-                  const validPriceDisplay = p.price && p.price > 0 ? p.priceDisplay : defaultItem.priceDisplay;
-
-                  mergedMap.set(key, {
-                    ...defaultItem,
-                    ...p,
-                    price: validPrice,
-                    priceDisplay: validPriceDisplay,
-                    images: hasCustomUpload ? p.images : defaultItem.images,
-                    storyImage: hasCustomUpload ? p.storyImage : defaultItem.storyImage,
-                    posterImage: hasCustomUpload ? p.posterImage : defaultItem.posterImage,
-                    infographicImage: hasCustomUpload ? p.infographicImage : defaultItem.infographicImage,
-                  });
-                } else {
-                  const fallback = p.slug.includes("paan") ? 299 : p.slug.includes("ragi") ? 229 : p.slug.includes("almond") ? 749 : p.slug.includes("cashew") ? 649 : p.slug.includes("shampoo") ? 246 : 299;
-                  const validPrice = p.price && p.price > 0 ? p.price : fallback;
-                  mergedMap.set(key, {
-                    ...p,
-                    price: validPrice,
-                    priceDisplay: p.price && p.price > 0 ? p.priceDisplay : `₹${validPrice}`,
-                  });
-                }
-              });
-
-              const uniqueList = Array.from(mergedMap.values()).filter(
-                (p) => !isLegacyDuplicate(p)
-              );
-              set({ products: uniqueList, hasLoadedLive: true });
+                const uniqueList = Array.from(mergedMap.values()).filter(
+                  (p) => !isLegacyDuplicate(p)
+                );
+                lastProductsFetchedAt = Date.now();
+                set({ products: uniqueList, hasLoadedLive: true });
+              }
             }
+          } catch (err) {
+            console.warn("Could not load live products, using cached/default:", err);
+          } finally {
+            set({ isLoading: false });
+            inFlightProductsFetch = null;
           }
-        } catch (err) {
-          console.warn("Could not load live products, using cached/default:", err);
-        } finally {
-          set({ isLoading: false });
-        }
+        })();
+
+        return inFlightProductsFetch;
       },
 
       getProduct: (slugOrId: string | undefined) => {
@@ -152,7 +169,7 @@ export const useProductsStore = create<ProductsState>()(
           const data = await res.json();
           if (res.ok && data.success) {
             // Re-fetch to synchronize IDs
-            get().fetchProducts();
+            get().fetchProducts(true);
             return true;
           }
         } catch (err) {
@@ -260,7 +277,7 @@ export const useProductsStore = create<ProductsState>()(
             }
           );
           if (res.ok) {
-            await get().fetchProducts();
+            await get().fetchProducts(true);
             return true;
           }
           const errData = await res.json().catch(() => ({}));

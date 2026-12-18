@@ -3,6 +3,50 @@ import { Film, Volume2, VolumeX, Maximize2, X, Sparkles, ChevronLeft, ChevronRig
 import { useUgcVideosStore, UgcVideo, getYouTubeEmbedUrl } from "@/lib/ugc-videos-store";
 import { useProductsStore } from "@/lib/products-store";
 
+interface InlineVideoPlayerProps {
+  src: string;
+  poster?: string | undefined;
+  isUnmuted: boolean;
+  isSectionInView: boolean;
+  hasEnteredView: boolean;
+}
+
+const InlineVideoPlayer: React.FC<InlineVideoPlayerProps> = ({
+  src,
+  poster,
+  isUnmuted,
+  isSectionInView,
+  hasEnteredView,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (isSectionInView) {
+      el.play().catch(() => {});
+    } else if (!el.paused) {
+      el.pause();
+    }
+  }, [isSectionInView]);
+
+  return (
+    <video
+      ref={videoRef}
+      src={hasEnteredView ? src : undefined}
+      poster={poster || undefined}
+      controls
+      muted={!isUnmuted}
+      loop
+      playsInline
+      preload={hasEnteredView ? "metadata" : "none"}
+      className="w-full h-full object-cover"
+    >
+      Your browser does not support video playback.
+    </video>
+  );
+};
+
 interface UGCVideosSectionProps {
   currentProductSlug?: string;
   className?: string;
@@ -19,7 +63,29 @@ export const UGCVideosSection: React.FC<UGCVideosSectionProps> = ({
   );
   const [unmutedMap, setUnmutedMap] = useState<Record<number, boolean>>({});
   const [expandedVideo, setExpandedVideo] = useState<UgcVideo | null>(null);
+  const [isSectionInView, setIsSectionInView] = useState(false);
+  const [hasEnteredView, setHasEnteredView] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   const videoCarouselRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const target = sectionRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") {
+      setIsSectionInView(true);
+      setHasEnteredView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const visible = Boolean(entry?.isIntersecting);
+        setIsSectionInView(visible);
+        if (visible) setHasEnteredView(true);
+      },
+      { rootMargin: "200px 0px" }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [videos.length]);
 
   const scrollVideosNext = () => {
     if (!videoCarouselRef.current) return;
@@ -66,7 +132,7 @@ export const UGCVideosSection: React.FC<UGCVideosSectionProps> = ({
   };
 
   return (
-    <section className={`py-16 px-4 sm:px-8 md:px-12 lg:px-16 w-full ${className}`}>
+    <section ref={sectionRef} className={`py-16 px-4 sm:px-8 md:px-12 lg:px-16 w-full ${className}`}>
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#74B487]/30">
@@ -171,27 +237,28 @@ export const UGCVideosSection: React.FC<UGCVideosSectionProps> = ({
                   {/* Direct Inline Video Player */}
                   <div className="relative aspect-[4/5] bg-black overflow-hidden">
                     {ytEmbed ? (
-                      <iframe
-                        src={`${ytEmbed}?autoplay=1&mute=1&loop=1`}
-                        title={vid.title}
-                        className="w-full h-full"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
+                      hasEnteredView ? (
+                        <iframe
+                          src={`${ytEmbed}?autoplay=1&mute=1&loop=1`}
+                          title={vid.title}
+                          loading="lazy"
+                          className="w-full h-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-stone-900 flex items-center justify-center text-white/60 text-xs font-bold">
+                          Loading Video...
+                        </div>
+                      )
                     ) : (
-                      <video
+                      <InlineVideoPlayer
                         src={vid.video_url}
-                        poster={vid.poster_url || undefined}
-                        controls
-                        autoPlay
-                        muted={!isUnmuted}
-                        loop
-                        playsInline
-                        preload="metadata"
-                        className="w-full h-full object-cover"
-                      >
-                        Your browser does not support video playback.
-                      </video>
+                        poster={vid.poster_url}
+                        isUnmuted={isUnmuted}
+                        isSectionInView={isSectionInView}
+                        hasEnteredView={hasEnteredView}
+                      />
                     )}
 
                     {/* Top Badges */}

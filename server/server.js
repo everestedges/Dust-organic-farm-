@@ -3875,15 +3875,31 @@ app.get("/uploads/:filename", async (req, res) => {
   return res.status(404).send("Media not found");
 });
 
-app.use("/uploads", express.static(uploadsDir));
-app.use(express.static(publicPath));
-app.use(express.static(distPath));
+app.use("/uploads", express.static(uploadsDir, { maxAge: "30d" }));
+app.use(
+  "/assets",
+  express.static(path.join(distPath, "assets"), {
+    maxAge: "1y",
+    immutable: true,
+  })
+);
+app.use(express.static(publicPath, { maxAge: "1d" }));
+app.use(
+  express.static(distPath, {
+    setHeaders: (res, servedPath) => {
+      if (servedPath.endsWith("index.html")) {
+        res.setHeader("Cache-Control", "no-cache");
+      }
+    },
+  })
+);
 
 // Express 5 compatible SPA fallback middleware
 app.use((req, res, next) => {
   if (req.method !== "GET" || req.path.startsWith("/api/")) {
     return next();
   }
+  res.setHeader("Cache-Control", "no-cache");
   res.sendFile(path.join(distPath, "index.html"), (err) => {
     if (err) {
       res.status(200).send("DUST API Server Running. Please ensure 'npm run build' has completed.");

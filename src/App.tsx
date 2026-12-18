@@ -12,15 +12,15 @@ import { Footer } from "@/components/cinematic/Footer";
 import { AuthModal } from "@/components/cinematic/AuthModal";
 import { useProductsStore } from "@/lib/products-store";
 
-// Eager load critical landing page for maximum LCP & FCP
+// Eager load core shopping flow so clicking a product or Buy switches instantly on mobile
 import { Home } from "@/pages/Home";
+import { Shop } from "@/pages/Shop";
+import { ProductDetail } from "@/pages/ProductDetail";
+import { CollectionDetail } from "@/pages/CollectionDetail";
+import { Cart } from "@/pages/Cart";
+import { Checkout } from "@/pages/Checkout";
 
 // Route-level code splitting for non-critical secondary pages
-const Shop = lazy(() => import("@/pages/Shop").then((m) => ({ default: m.Shop })));
-const ProductDetail = lazy(() => import("@/pages/ProductDetail").then((m) => ({ default: m.ProductDetail })));
-const CollectionDetail = lazy(() => import("@/pages/CollectionDetail").then((m) => ({ default: m.CollectionDetail })));
-const Cart = lazy(() => import("@/pages/Cart").then((m) => ({ default: m.Cart })));
-const Checkout = lazy(() => import("@/pages/Checkout").then((m) => ({ default: m.Checkout })));
 const Wishlist = lazy(() => import("@/pages/Wishlist").then((m) => ({ default: m.Wishlist })));
 const About = lazy(() => import("@/pages/About").then((m) => ({ default: m.About })));
 const Contact = lazy(() => import("@/pages/Contact").then((m) => ({ default: m.Contact })));
