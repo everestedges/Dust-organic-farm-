@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Film, Volume2, VolumeX, Maximize2, X, Sparkles } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Film, Volume2, VolumeX, Maximize2, X, Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 import { useUgcVideosStore, UgcVideo, getYouTubeEmbedUrl } from "@/lib/ugc-videos-store";
 import { useProductsStore } from "@/lib/products-store";
 
@@ -19,6 +19,31 @@ export const UGCVideosSection: React.FC<UGCVideosSectionProps> = ({
   );
   const [unmutedMap, setUnmutedMap] = useState<Record<number, boolean>>({});
   const [expandedVideo, setExpandedVideo] = useState<UgcVideo | null>(null);
+  const videoCarouselRef = useRef<HTMLDivElement>(null);
+
+  const scrollVideosNext = () => {
+    if (!videoCarouselRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = videoCarouselRef.current;
+    if (scrollLeft >= scrollWidth - clientWidth - 25) {
+      videoCarouselRef.current.scrollTo({ left: 0, behavior: "smooth" });
+    } else {
+      const card = videoCarouselRef.current.firstElementChild as HTMLElement;
+      const scrollStep = card ? card.offsetWidth + 20 : clientWidth / 2;
+      videoCarouselRef.current.scrollBy({ left: scrollStep, behavior: "smooth" });
+    }
+  };
+
+  const scrollVideosPrev = () => {
+    if (!videoCarouselRef.current) return;
+    const { scrollLeft, scrollWidth, clientWidth } = videoCarouselRef.current;
+    if (scrollLeft <= 25) {
+      videoCarouselRef.current.scrollTo({ left: scrollWidth, behavior: "smooth" });
+    } else {
+      const card = videoCarouselRef.current.firstElementChild as HTMLElement;
+      const scrollStep = card ? card.offsetWidth + 20 : clientWidth / 2;
+      videoCarouselRef.current.scrollBy({ left: -scrollStep, behavior: "smooth" });
+    }
+  };
 
   useEffect(() => {
     fetchVideos(false);
@@ -93,22 +118,56 @@ export const UGCVideosSection: React.FC<UGCVideosSectionProps> = ({
           )}
         </div>
 
-        {/* Direct Inline Video Grid */}
+        {/* Single-Row Horizontal Scrolling UGC Video Panel */}
         {filteredVideos.length === 0 ? (
           <div className="p-8 bg-white rounded-3xl border border-[#74B487]/30 text-center text-xs text-stone-500 font-medium">
             No UGC videos for this product filter yet.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {filteredVideos.map((vid) => {
-              const ytEmbed = getYouTubeEmbedUrl(vid.video_url);
-              const isUnmuted = Boolean(unmutedMap[vid.id]);
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-stone-500 font-bold">
+                Showing {filteredVideos.length} {filteredVideos.length === 1 ? "video" : "videos"} — Swipe or scroll horizontally
+              </span>
+              {filteredVideos.length > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={scrollVideosPrev}
+                    className="w-9 h-9 rounded-full border border-[#74B487]/40 bg-white hover:bg-[#E8F1E9] text-[#0E382E] flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+                    aria-label="Previous UGC videos"
+                    title="Previous videos"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={scrollVideosNext}
+                    className="w-9 h-9 rounded-full border border-[#74B487]/40 bg-white hover:bg-[#E8F1E9] text-[#0E382E] flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+                    aria-label="Next UGC videos"
+                    title="Next videos"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
 
-              return (
-                <div
-                  key={vid.id}
-                  className="bg-white rounded-3xl overflow-hidden border-2 border-[#74B487]/40 hover:border-[#E67E22] shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between"
-                >
+            <div
+              ref={videoCarouselRef}
+              className="flex flex-nowrap items-stretch gap-4 sm:gap-5 overflow-x-auto scroll-smooth pb-3 px-1 -mx-1"
+              style={{ scrollSnapType: "x mandatory" }}
+            >
+              {filteredVideos.map((vid) => {
+                const ytEmbed = getYouTubeEmbedUrl(vid.video_url);
+                const isUnmuted = Boolean(unmutedMap[vid.id]);
+
+                return (
+                  <div
+                    key={vid.id}
+                    style={{ scrollSnapAlign: "start" }}
+                    className="w-[78vw] sm:w-[calc(50%-10px)] md:w-[calc(33.333%-14px)] lg:w-[calc(25%-15px)] shrink-0 bg-white rounded-3xl overflow-hidden border-2 border-[#74B487]/40 hover:border-[#E67E22] shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between"
+                  >
                   {/* Direct Inline Video Player */}
                   <div className="relative aspect-[4/5] bg-black overflow-hidden">
                     {ytEmbed ? (
@@ -188,6 +247,7 @@ export const UGCVideosSection: React.FC<UGCVideosSectionProps> = ({
                 </div>
               );
             })}
+            </div>
           </div>
         )}
       </div>
